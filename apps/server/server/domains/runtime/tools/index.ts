@@ -43,6 +43,7 @@ export { renderAsText } from "./tool-content.js";
 export {
   createToolExecutor,
   didNotRunResult,
+  errorResult,
   handlerToolResult,
   type ToolExecutorWithBatch,
 } from "./tool-executor.js";

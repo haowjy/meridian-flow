@@ -32,10 +32,13 @@ export default defineEventHandler(async (event) => {
       kind: "project_rename",
       body: { title },
     },
-    async () => ({
-      status: "done",
-      project: projectDto(await projectRepo.rename(project.id, title)),
-    }),
+    async () => {
+      const renamed = await projectRepo.rename(project.id, title);
+      return {
+        status: "done",
+        project: projectDto({ ...renamed, slug: await app.spaceSlugs.issue(renamed) }),
+      };
+    },
     () => undefined,
   );
   return serializeTransport(result.project);

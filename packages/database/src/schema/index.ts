@@ -6,6 +6,7 @@ export * from "./collab";
 export * from "./content";
 export * from "./drafts";
 export * from "./imports";
+export * from "./issued-slugs";
 export * from "./loro";
 export * from "./marketplace";
 export * from "./mcp";
@@ -29,6 +30,7 @@ import * as content from "./content";
 import * as documentEdits from "./document-edits";
 import * as drafts from "./drafts";
 import * as imports from "./imports";
+import * as issuedSlugs from "./issued-slugs";
 import * as loro from "./loro";
 import * as marketplace from "./marketplace";
 import * as mcp from "./mcp";
@@ -49,6 +51,7 @@ export const schema = {
   ...billing,
   ...content,
   ...imports,
+  ...issuedSlugs,
   ...mcp,
   ...drafts,
   ...agentThreads,

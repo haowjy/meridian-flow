@@ -8,8 +8,10 @@ export default defineEventHandler(async (event) => {
   const { app, user } = await requireAppUser(event);
   const { projectRepo } = app;
   const { userId } = user;
-  const projectId = getRouterParam(event, "projectId") ?? "";
+  const key = getRouterParam(event, "projectId") ?? "";
+  // The one API path that takes a slug: the app resolves a URL's Space key with it.
+  const projectId = (await app.spaceSlugs.resolve(key)) ?? key;
 
   const project = await requireSpaceRole({ projects: projectRepo }, projectId, userId, "read");
-  return serializeTransport(projectDto(project));
+  return serializeTransport(projectDto({ ...project, slug: await app.spaceSlugs.issue(project) }));
 });

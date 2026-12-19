@@ -282,10 +282,8 @@ export interface ThreadRepository {
     reader: { projectId: ProjectId; userId: UserId },
     ref: string,
   ): Promise<Thread | null>;
-  /** The connected-app chat issued `handle`, if `userId` owns it and may read it now. */
-  findConnectedAppChat(userId: UserId, handle: string): Promise<Thread | null>;
-  /** A connected-app chat handle never issued before (`chat-<n>`), to store on the chat it names. */
-  issueConnectedAppHandle(): Promise<string>;
+  /** The connected-app chat `ref` in the Space, if `userId` opened it and may read it now. */
+  findConnectedAppChat(userId: UserId, projectId: ProjectId, ref: string): Promise<Thread | null>;
   findProjectIdByIdIncludingDeleted(id: ThreadId): Promise<ProjectId | null>;
   lockByIdIncludingDeleted(
     id: ThreadId,

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { meridianErrorFromSystem } from "@meridian/contracts/errors";
 import type { ProjectId, TurnBlockId, TurnId, UserId } from "@meridian/contracts/runtime";
 import {
   CONNECTED_APP_METADATA_KEY,
@@ -8,6 +9,7 @@ import {
 } from "@meridian/contracts/threads";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import type { EventSink } from "../../domains/observability/index.js";
+import type { ProjectRepository, SpaceSlugs } from "../../domains/projects/index.js";
 import type { ProviderCredentialsService } from "../../domains/providers/index.js";
 import {
   adoptTurnPayer,
@@ -15,6 +17,7 @@ import {
   createMcpFrontierLookups,
   type DocumentEvidence,
   type ExternalTurnDelivery,
+  errorResult,
   recordStoredResult,
   type SpawnTranscript,
   spawnCapabilities,
@@ -63,6 +66,8 @@ function resolveCallId(meta?: Record<string, unknown>): string {
 }
 
 export interface McpCallExecutorDeps {
+  projects: Pick<ProjectRepository, "findForMember">;
+  spaceSlugs: Pick<SpaceSlugs, "resolve">;
   threadRepos: Pick<ThreadRepositories, "threads" | "turns" | "executionReports" | "readSnapshot">;
   blocks: Pick<ThreadRepositories["blocks"], "listByIds">;
   documentEvidence: DocumentEvidence;
@@ -109,22 +114,36 @@ export function createMcpCallExecutor(deps: McpCallExecutorDeps) {
     };
   }
 
-  /** A chat handle in a chat-ref argument becomes its ref when it names a chat in this Space. */
+  /**
+   * A chat-ref argument written across Spaces (`ashen-vale/c3`) becomes its ref when it names the
+   * calling chat's Space. Any other Space answers without running the tool: messages and history
+   * stay in one Space, and an unknown or unreadable one answers as an unknown ref does.
+   */
   async function withLocalChatRefs(
     registration: ToolRegistration,
     args: Record<string, unknown>,
-    thread: Thread,
-  ): Promise<Record<string, unknown>> {
-    const keys = registration.mcp?.chatRefArgs ?? [];
+    caller: { userId: UserId; thread: Thread },
+  ): Promise<{ ok: true; args: Record<string, unknown> } | { ok: false; result: ToolCallResult }> {
     const next = { ...args };
-    for (const key of keys) {
+    for (const key of registration.mcp?.chatRefArgs ?? []) {
       const value = next[key];
       const handle = typeof value === "string" ? parseChatHandle(value) : null;
       if (!handle) continue;
-      const named = await deps.threadRepos.threads.findConnectedAppChat(thread.userId, handle);
-      if (named?.ref && named.projectId === thread.projectId) next[key] = named.ref;
+      const projectId = await deps.spaceSlugs.resolve(handle.slug);
+      if (projectId === caller.thread.projectId) {
+        next[key] = handle.ref;
+        continue;
+      }
+      const space = projectId && (await deps.projects.findForMember(projectId, caller.userId));
+      const error = space
+        ? meridianErrorFromSystem(
+            "thread_in_other_space",
+            `${handle.ref} is in ${space.name}; messages and history stay in one Space: open that Space and call from its chat.`,
+          )
+        : meridianErrorFromSystem("thread_not_found", "Thread not found");
+      return { ok: false, result: errorResult(randomUUID(), error) };
     }
-    return next;
+    return { ok: true, args: next };
   }
 
   /**
@@ -149,9 +168,15 @@ export function createMcpCallExecutor(deps: McpCallExecutorDeps) {
     // Agent doesn't use; the call answers with the Agent's limit instead of running. Record the
     // refusal as an external turn so the writer sees it in Flow and the chat appears in the
     // sidebar instead of staying hidden.
+    const localArgs = await withLocalChatRefs(input.registration, input.strippedArgs, {
+      userId: auth.userId,
+      thread,
+    });
     let result: ToolCallResult;
-    if (input.agent.policy.has(name)) {
-      result = await runTool(input);
+    if (!localArgs.ok) {
+      result = localArgs.result;
+    } else if (input.agent.policy.has(name)) {
+      result = await runTool({ ...input, strippedArgs: localArgs.args });
     } else {
       const callId = resolveCallId(input.meta);
       const refusal = agentToolLimit(input.agent.name ?? "This Agent", name);
@@ -228,10 +253,7 @@ export function createMcpCallExecutor(deps: McpCallExecutorDeps) {
     const { auth, thread, registration, name, strippedArgs, meta, signal } = input;
     const agentSlug = input.agent.slug;
     const projectId = thread.projectId as ProjectId;
-    const toolArgs = applyConnectedAppFixedArgs(
-      registration,
-      await withLocalChatRefs(registration, strippedArgs, thread),
-    );
+    const toolArgs = applyConnectedAppFixedArgs(registration, strippedArgs);
     const callId = resolveCallId(meta);
 
     const executeWithTurn = (

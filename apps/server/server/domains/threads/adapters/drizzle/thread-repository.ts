@@ -370,7 +370,7 @@ export function createDrizzleThreadRepository(
         .where(and(eq(schema.threads.ref, ref), readableChatSql({ thread: "threads", ...reader })));
       return row ? mapThread(row) : null;
     },
-    async findConnectedAppChat(userId, handle) {
+    async findConnectedAppChat(userId, projectId, ref) {
       const [row] = await currentDrizzleDb(db)
         .select({
           ...threadColumns,
@@ -380,22 +380,13 @@ export function createDrizzleThreadRepository(
         .leftJoin(schema.threadWorks, primaryThreadWorksJoin())
         .where(
           and(
+            eq(schema.threads.ref, ref),
             eq(schema.threads.createdByUserId, userId),
             sql`${schema.threads.metadata} ? 'mcpChangeLog'`,
-            sql`${schema.threads.metadata}->'mcpChangeLog'->>'handle' = ${handle}`,
-            readableChatSql({ thread: "threads", projectId: sql`threads.project_id`, userId }),
+            readableChatSql({ thread: "threads", projectId, userId }),
           ),
         );
       return row ? mapThread(row) : null;
-    },
-    async issueConnectedAppHandle() {
-      const [row] = await currentDrizzleDb(db).execute(
-        sql`SELECT 'chat-' || nextval('connected_app_chat_handle')::text AS handle`,
-      );
-      const handle = row?.handle;
-      if (typeof handle !== "string")
-        throw new Error("connected_app_chat_handle returned no value");
-      return handle;
     },
     async findProjectIdByIdIncludingDeleted(id: ThreadId) {
       const [row] = await currentDrizzleDb(db)

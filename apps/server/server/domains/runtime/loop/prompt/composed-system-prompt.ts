@@ -39,6 +39,7 @@ const CONNECTED_APP_INSTRUCTION = [
   "# Working from a connected app",
   "",
   "- Your edits land in the Space at once; the writer sees each one in Flow and can undo it there.",
+  "- A chat's ID is `c14` inside its Space and `<space-slug>/c14` across Spaces (`ashen-vale/c14`). Pass this chat's ID from `space open` as `chat` on every call.",
   "- Changes the writer makes in Flow, and messages or reports from other Flow chats, arrive in a `<system_update>` with a later Flow tool result.",
   "- When a `flow.chat.inbox` event arrives, something is waiting for this chat: make a Flow call on it (any read, such as `ls`) to receive it.",
   '- Drafts belong to a Work. When this chat is not in a Work, switch to a Work with `work switch` (creating one with `work create` first if needed), then `work write_into "new"`.',

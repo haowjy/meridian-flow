@@ -17,7 +17,7 @@ export const INBOX_EVENT_TYPE = {
     properties: {
       chat: {
         type: "string",
-        description: 'The chat handle from space(command: "open"), e.g. "chat-1482".',
+        description: 'The chat ID from space(command: "open"), e.g. "ashen-vale/c14".',
       },
     },
     required: ["chat"],
@@ -78,7 +78,7 @@ export function chatArguments(args: Record<string, unknown> | undefined): { chat
   if (!chat || Object.keys(args ?? {}).some((key) => key !== "chat"))
     throw new ProtocolError(
       -32602,
-      'arguments takes one field, chat: the handle from space(command: "open").',
+      'arguments takes one field, chat: the chat ID from space(command: "open").',
     );
   return { chat };
 }

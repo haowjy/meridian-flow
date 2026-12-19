@@ -92,7 +92,7 @@ export function withChatArgument(
       : {};
   properties.chat = {
     type: "string",
-    description: 'Chat handle returned by space(command: "open") (e.g. "chat-1482").',
+    description: 'Chat ID returned by space(command: "open") (e.g. "ashen-vale/c14").',
   };
   const existingRequired = Array.isArray(schema.required)
     ? schema.required.filter((entry): entry is string => typeof entry === "string")

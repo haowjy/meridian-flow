@@ -588,6 +588,9 @@ importers:
       '@xmldom/xmldom':
         specifier: 0.8.15
         version: 0.8.15
+      any-ascii:
+        specifier: ^0.3.3
+        version: 0.3.3
       drizzle-orm:
         specifier: 'catalog:'
         version: 0.45.4(@cloudflare/workers-types@5.20261214.1)(@opentelemetry/api@1.10.0)(postgres@4.2.0)(sql.js@1.17.0)
@@ -4181,6 +4184,10 @@ packages:
 
   antlr4ts@0.5.0-alpha.4:
     resolution: {integrity: sha512-WPQDt1B74OfPv/IMS2ekXAKkTZIHl88uMetg6q3OTqgFxZ/dxDXI0EWLyZid/1Pe6hTftyg5N7gel5wNAGxXyQ==}
+
+  any-ascii@0.3.3:
+    resolution: {integrity: sha512-8hm+zPrc1VnlxD5eRgMo9F9k2wEMZhbZVLKwA/sPKIt6ywuz7bI9uV/yb27uvc8fv8q6Wl2piJT51q1saKX0Jw==}
+    engines: {node: '>=12.20'}
 
   anynum@1.0.1:
     resolution: {integrity: sha512-N6//FLET/tXYNM/F6ABca1oH6fWB+KlTt909Le28WMDBk8oaT4vY17DCrwg2MvmuqUKt3Ni4N5dGJ/EoBgcO6A==}
@@ -9549,6 +9556,8 @@ snapshots:
   ansis@4.5.0: {}
 
   antlr4ts@0.5.0-alpha.4: {}
+
+  any-ascii@0.3.3: {}
 
   anynum@1.0.1: {}
 

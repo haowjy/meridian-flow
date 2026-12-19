@@ -6,6 +6,7 @@ export * from "./content";
 export * from "./document-edits";
 export * from "./drafts";
 export * from "./imports";
+export * from "./issued-slugs";
 export * from "./loro";
 export * from "./marketplace";
 export * from "./mcp";

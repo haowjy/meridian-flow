@@ -62,7 +62,7 @@ let runner and connected-app surfaces project it through the shared `mcpToolList
   turn's tool calls.
 - **Connected-app callers** get a static `tools/list` (MCP `2026-07-28`) projected through the same
   `mcpToolList` path (No Agent policy, honouring `definitionForUser`, `connectedAppFixedArgs`, and
-  `description` overrides; `mcp.chatRefArgs` arguments also take the handle form) and two static
+  `description` overrides; `mcp.chatRefArgs` arguments also take the cross-Space chat ID form) and two static
   sentences of server `instructions` (Flow is a cowriting workspace for fiction; call `space(command:
   "open")` first, then pass `chat` on every call): one `space` tool (`command: "list" | "open"`) plus
   the offered tools with a single required `chat` argument injected on each schema (stripped before
@@ -85,31 +85,31 @@ let runner and connected-app surfaces project it through the shared `mcpToolList
   answers no: the writer chose that Agent to limit what the chat does. The guide names the withheld
   tools up front so the model rarely tries.
 - **Opening again opens a new chat.** `space open` has no chat argument and always starts a fresh
-  chat, so a different `agent` (or none) gives a new handle rather than rebinding the old chat. The
+  chat, so a different `agent` (or none) gives a new chat ID rather than rebinding the old chat. The
   in-app switch rebinds in place, but there the new instructions replace the system prompt; a
-  client's model would keep the old guide in its context beside the new one, and the old handle
+  client's model would keep the old guide in its context beside the new one, and the old chat ID
   stays valid for the client. An unused chat has no turns and stays out of the sidebar.
 - **Per-session isolation:** `space(command: "open")` creates one primary connected-app chat
-  (`threads.metadata = { mcpChangeLog: { clientLabel, handle } }`; the key's stored name predates
-  the rename, `CONNECTED_APP_METADATA_KEY`) and returns `{ chat: "chat-<n>", space, agent, agents,
-  workspace }`. `space list` and `space open`'s `space` argument use `spaceShortId`, the shortest
-  lowercase hex prefix (4+ chars) of the Space id no other accessible Space shares, so no 36-char
-  UUID reaches the model; that prefix selects a Space and never names a chat. Every other Space
-  tool requires `chat`.
-- **A handle names one chat forever.** Flow never issues a handle twice: `n` in `chat-<n>` is the
-  next value of the `connected_app_chat_handle` sequence, taken before the chat's insert and stored
-  in it. A sequence never returns a value again (rollbacks, crashes and purged chats included), so
-  nothing is reserved, lengthened or negotiated; `threads_connected_app_handle` (unique per user) is
-  a backstop. Handles used to be `<space prefix>:cN`, built from parts that get reused: a prefix
-  unique when issued stops being unique, and handles issued before they were recorded could be
-  issued again to another Space's chat, which then took the old handle's writes. That form no
-  longer parses (`parseChatHandle` accepts only `chat-<digits>`), so every old handle gets the
-  teaching error pointing to `space(command: "open")`. The handle carries no Space: the open result
-  names it. Resolution (`findChatByHandle`) is an exact match plus the read-access rule
-  (`readableChatSql`: Space membership, chat visible, not trashed), which also keeps MCP out of
-  normal chats and other users' threads; a chat restored from Trash gets its handle back. A handle
-  in a `mcp.chatRefArgs` argument goes through the same lookup and becomes its `cN` only when it
-  names a chat in the caller's Space. A connected-app chat stays out of chat listings until it has a turn
+  (`threads.metadata = { mcpChangeLog: { clientLabel } }`; the key's stored name predates the
+  rename, `CONNECTED_APP_METADATA_KEY`) and returns `{ chat: "<space slug>/cN", space, agent,
+  agents, workspace }`. `space list` shows each Space's `slug`, `name` and `role`; `space open`'s
+  `space` takes a UUID, then any slug the Space was ever issued, then an exact name, among Spaces
+  the caller may read. Every other Space tool requires `chat`.
+- **A chat ID names one chat forever** because both halves do. A Space slug, once issued, is never
+  issued to anything else (`issued_slugs`, owned by `domains/projects` behind `SpaceSlugs`: no
+  delete path, no foreign key; a rename issues a slug from the new title and every older one keeps
+  resolving), and a chat ref comes from a per-Space counter that never reissues. Space id prefixes
+  (`a3f2:c14`) and `chat-<n>` were dropped because a prefix unique when issued stops being unique
+  and can reach a later Space's chat; neither form parses now (`parseChatHandle`), nor does a bare
+  UUID or `<uuid>/cN`, so old IDs get the teaching error pointing to `space(command: "open")`.
+  Resolution (`findChatByHandle`) is slug to Space, then the connected-app chat with that ref this
+  user opened, under the read-access rule (`readableChatSql`: Space membership, Space not deleted,
+  chat visible, not trashed). That keeps MCP out of in-app chats, other users' chats and Spaces the
+  caller lost; a chat restored from Trash gets its ID back. A `mcp.chatRefArgs` argument also takes
+  the cross-Space form: one in the caller's Space becomes its ref; another readable Space answers
+  "messages and history stay in one Space", an unknown one "Thread not found", both without running
+  the tool (the inbox still drains). Cross-Space messaging would be a spawn-rules change.
+  A connected-app chat stays out of chat listings until it has a turn
   (`visibleConnectedAppChatSql`: no active leaf), so read-only sessions leave no trace in the sidebar,
   and a chat that has only received messages shows once the first one is delivered.
 - **Writer changes reach the client on its next call.** Only inbox items ring a client
@@ -157,7 +157,7 @@ let runner and connected-app surfaces project it through the shared `mcpToolList
 
 ## The guide in `space open`
 
-`space open` returns two text blocks: the JSON handle (`chat`, `space`, `workspace`) and the guide,
+`space open` returns two text blocks: the JSON result (`chat`, `space`, `workspace`) and the guide,
 which is the Space's working instructions for the client's model. The guide is
 `composeConnectedAppGuide` (`domains/runtime/loop/prompt/turn-context-assembly.ts`): the same
 `assembleComposedSystemPrompt` in-app chats bake, called with `surface: "connectedApp"`, so the
@@ -194,18 +194,18 @@ later call, and `thread_report` reads it any time.
 `spawn` and `thread_message` calls record the writer's payer on the external turn
 (`adoptTurnPayer`), so a child pays exactly as an in-app child does (the writer's own key where
 set, else Flow credits); other calls skip that lookup. Arguments a tool lists in
-`mcp.chatRefArgs` also accept a chat handle (`chat-1482`) when it names a chat in the caller's
-Space. Runner turns get none of the capability tools (they need the runner's lease).
+`mcp.chatRefArgs` also accept a chat ID written across Spaces (`ashen-vale/c3`); see
+per-session isolation above. Runner turns get none of the capability tools (they need the runner's lease).
 
 ## MCP Events: waking a connected app
 
 Clients that support MCP Events (`io.modelcontextprotocol/events`, SEP-3415) can be woken when
 something waits in their chat's inbox. Flow advertises it both ways, the final extension key and
 ChatGPT's `capabilities.events: {}`, and offers one event type, `flow.chat.inbox`, whose only
-argument is the chat handle. Claude Code wakes by push, ChatGPT by webhook; Claude.ai, Desktop
+argument is the chat ID. Claude Code wakes by push, ChatGPT by webhook; Claude.ai, Desktop
 chat and Cursor have no Events and get items on their next call.
 
-- **The event is a doorbell.** Its data is the chat handle, who the item is from and a one-line
+- **The event is a doorbell.** Its data is the chat ID, who the item is from and a one-line
   summary, never the body: the client still receives and acknowledges items through
   `deliverToClient` on its next call, so there is one delivery path. `eventId` is the inbox row id,
   `cursor` the row's `seq`. Claude Code's model treats event data as information, not
@@ -248,7 +248,7 @@ chat and Cursor have no Events and get items on their next call.
   the same rule as Flow's own MCP connections; local development (`DEV_AUTH_BYPASS`) also accepts
   loopback http so a receiver on the machine can be tested.
 - **Access is checked before every send, in both modes**, not only at subscribe: the grant still
-  holds (app not disconnected, OAuth `sid` still active) and the stored handle still resolves,
+  holds (app not disconnected, OAuth `sid` still active) and the stored chat ID still resolves,
   through `findChatByHandle`, to the same chat the user may read. ChatGPT's contract requires the
   recheck, and the doorbell still names the sender and chat. A push stream that fails it ends with
   `terminated`; a webhook subscription that fails it is deleted. A reconnect is a new grant and

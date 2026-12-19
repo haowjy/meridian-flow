@@ -30,18 +30,18 @@ const db = useCommittedThreadDatabase();
 const UNKNOWN_CHAT_ERROR =
   'Unknown chat, or one that was deleted or is no longer shared with you. Call space(command: "open") to open a Space and start a new chat.';
 
-/** The in-Space ref (`cN`) of the chat a handle was issued for. */
-async function chatRef(chatHandle: string): Promise<string> {
-  const [row] = await db
-    .select({ ref: schema.threads.ref })
-    .from(schema.threads)
-    .where(sql`${schema.threads.metadata}->'mcpChangeLog'->>'handle' = ${chatHandle}`);
-  if (!row?.ref) throw new Error(`No chat was issued handle ${chatHandle}`);
-  return row.ref;
+const CHAT_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*\/c[1-9]\d*$/;
+
+/** The in-Space ref (`cN`) of a chat ID (`<space slug>/cN`). */
+async function chatRef(chatId: string): Promise<string> {
+  const ref = chatId.split("/")[1];
+  if (!ref) throw new Error(`Not a chat ID: ${chatId}`);
+  return ref;
 }
 
-function spacePrefix(projectId: string, len = 4): string {
-  return projectId.replace(/-/g, "").toLowerCase().slice(0, len);
+/** A title no other test or run has given a Space: slugs are Flow-wide and never freed. */
+function uniqueTitle(words: string): string {
+  return `${words} ${randomUUID().slice(0, 8)}`;
 }
 
 type McpToolCallResult = {
@@ -406,18 +406,20 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
     const missingRes = await callMcpTool(app, userId, "ls", {});
     expect(missingRes.isError).toBe(true);
     expect(missingRes.text).toBe(
-      'Missing chat handle. Call space(command: "open") first to open a Space and get a `chat` handle (e.g. "chat-1482"), then pass it in the `chat` argument.',
+      'Missing chat. Call space(command: "open") first to open a Space and get its chat ID (e.g. "ashen-vale/c14"), then pass it in the `chat` argument.',
     );
 
-    // Malformed chat handles return teaching error
+    const slug = await app.spaceSlugs.issue({ id: projectId, name: "Novel Space" });
+
+    // Malformed and retired chat IDs return teaching error
     for (const badChat of [
       "c999",
-      "chat-",
-      "chat-1x",
-      "abc:c1",
-      "zzzz:c1",
-      `${spacePrefix(projectId)}:`,
-      `${spacePrefix(projectId)}:c1:extra`,
+      "chat-14",
+      "a3f2:c1",
+      `${slug}/`,
+      `${slug}/c0`,
+      `${slug}/c1/extra`,
+      `${projectId}/c1`,
     ]) {
       const badRes = await callMcpTool(app, userId, "ls", { chat: badChat });
       expect(badRes.isError).toBe(true);
@@ -425,16 +427,12 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
     }
 
     // Unknown chat handle returns teaching error
-    const unknownRes = await callMcpTool(app, userId, "ls", {
-      chat: `${spacePrefix(projectId)}:c999`,
-    });
+    const unknownRes = await callMcpTool(app, userId, "ls", { chat: `${slug}/c999` });
     expect(unknownRes.isError).toBe(true);
     expect(unknownRes.text).toBe(UNKNOWN_CHAT_ERROR);
 
     // Normal in-app Flow chat handle is rejected
-    const normalRes = await callMcpTool(app, userId, "ls", {
-      chat: `${spacePrefix(projectId)}:${normalChat.ref}`,
-    });
+    const normalRes = await callMcpTool(app, userId, "ls", { chat: `${slug}/${normalChat.ref}` });
     expect(normalRes.isError).toBe(true);
     expect(normalRes.text).toBe(UNKNOWN_CHAT_ERROR);
 
@@ -456,19 +454,20 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
     };
     expect(openA.session).toBeUndefined();
     expect(openB.session).toBeUndefined();
-    expect(openA.chat).toMatch(/^chat-\d+$/);
-    expect(openB.chat).toMatch(/^chat-\d+$/);
+    expect(openA.chat).toMatch(CHAT_ID);
+    expect(openA.chat.startsWith(`${slug}/`)).toBe(true);
+    expect(openB.chat).toMatch(CHAT_ID);
     expect(openA.chat).not.toBe(openB.chat);
     expect(openA.workspace).toContain("Write target: Auto-apply");
 
-    // Case and a leading "@" are forgiven; the chat's in-Space ref is not a handle.
+    // Case and a leading "@" are forgiven; the chat's in-Space ref alone is not a chat ID.
     const atRes = await callMcpTool(app, userId, "ls", {
       chat: `@${openA.chat.toUpperCase()}`,
       space: "ignored-legacy-space-arg",
     });
     expect(atRes.isError).toBe(false);
     const refA = await chatRef(openA.chat);
-    for (const notHandle of [refA, `${projectId}:${refA}`, `${spacePrefix(projectId)}:${refA}`])
+    for (const notHandle of [refA, `${projectId}:${refA}`, `${projectId}/${refA}`])
       expect((await callMcpTool(app, userId, "ls", { chat: notHandle })).text).toBe(
         UNKNOWN_CHAT_ERROR,
       );
@@ -514,169 +513,156 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
     expect(threadA!.id).not.toBe(threadB!.id);
   });
 
-  it("3. issues every chat a handle no chat had before, refuses the retired form, keeps short Space ids, and returns 403 for Viewers", async () => {
+  it("3. names a Space by every slug it was issued, never reissues one, and returns 403 for Viewers", async () => {
     const userId = randomUUID() as UserId;
     await db.insert(schema.users).values(conformanceUserValues(userId, `ext-${userId}`));
-
-    const spaceAId = "a3f21000-0000-4000-8000-000000000001" as ProjectId;
-    const spaceBId = "9d010000-0000-4000-8000-000000000002" as ProjectId;
-    const spaceCId = "a3f29000-0000-4000-8000-000000000003" as ProjectId;
-
-    await app.projectRepo.create({ id: spaceAId, userId, title: "Space A" });
-    await app.projectRepo.create({ id: spaceBId, userId, title: "Space B" });
-
-    // space(command: "list") returns short hex IDs (no 36-char UUIDs)
-    const listedBefore = await callMcpTool(app, userId, "space", { command: "list" });
-    expect(listedBefore.isError).toBe(false);
-    const parsedListBefore = JSON.parse(listedBefore.first) as {
-      spaces: Array<{ id: string; name: string; role: string }>;
+    const slugOf = (title: string) => title.toLowerCase().replaceAll(" ", "-");
+    const chatIn = async (actor: UserId, space: string) => {
+      const opened = await callMcpTool(app, actor, "space", { command: "open", space });
+      expect(opened.isError).toBe(false);
+      return JSON.parse(opened.first) as { chat: string; space: string };
     };
-    expect(parsedListBefore.spaces).toEqual([
-      { id: "a3f2", name: "Space A", role: "owner" },
-      { id: "9d01", name: "Space B", role: "owner" },
+
+    const titleA = uniqueTitle("Ashen Vale");
+    const titleB = uniqueTitle("Book");
+    const spaceA = await app.projectRepo.create({ userId, title: titleA });
+    const spaceB = await app.projectRepo.create({ userId, title: titleB });
+    const [slugA, slugB] = [slugOf(titleA), slugOf(titleB)];
+
+    // Spaces created by a path that issues no slug get one on their first read.
+    const listed = JSON.parse(
+      (await callMcpTool(app, userId, "space", { command: "list" })).first,
+    ) as { spaces: Array<{ slug: string; name: string; role: string }> };
+    expect(listed.spaces).toEqual([
+      { slug: slugA, name: titleA, role: "owner" },
+      { slug: slugB, name: titleB, role: "owner" },
     ]);
 
-    // space(command: "open") accepts shortId and returns space as a plain Space name string
-    const openedA = await callMcpTool(app, userId, "space", { command: "open", space: "a3f2" });
-    expect(openedA.isError).toBe(false);
-    const parsedOpenA = JSON.parse(openedA.first) as { chat: string; space: string };
-    expect(parsedOpenA.chat).toMatch(/^chat-\d+$/);
-    expect(parsedOpenA.space).toBe("Space A");
+    // Open takes a slug, the UUID or the exact name; the chat ID is `<current slug>/cN`.
+    const openA = await chatIn(userId, slugA.toUpperCase());
+    expect(openA).toMatchObject({ chat: `${slugA}/c1`, space: titleA });
+    expect((await chatIn(userId, spaceB.id)).chat).toBe(`${slugB}/c1`);
+    const openB = await chatIn(userId, titleB);
+    expect(openB.chat).toBe(`${slugB}/c2`);
 
-    const openedB = await callMcpTool(app, userId, "space", { command: "open", space: "Space B" });
-    expect(openedB.isError).toBe(false);
-    const parsedOpenB = JSON.parse(openedB.first) as { chat: string; space: string };
-    expect(parsedOpenB.chat).toMatch(/^chat-\d+$/);
-    expect(parsedOpenB.chat).not.toBe(parsedOpenA.chat);
-    expect(parsedOpenB.space).toBe("Space B");
-
-    expect(
-      (
-        await callMcpTool(app, userId, "write", {
-          chat: parsedOpenA.chat,
-          path: "OnlyInA",
-          content: "Hello Space A",
-        })
-      ).isError,
-    ).toBe(false);
-    expect(
-      (
-        await callMcpTool(app, userId, "write", {
-          chat: parsedOpenB.chat,
-          path: "OnlyInB",
-          content: "Hello Space B",
-        })
-      ).isError,
-    ).toBe(false);
-
-    const lsA = await callMcpTool(app, userId, "ls", { chat: parsedOpenA.chat });
-    expect(lsA.isError).toBe(false);
+    for (const [chat, path] of [
+      [openA.chat, "OnlyInA"],
+      [openB.chat, "OnlyInB"],
+    ] as const)
+      expect((await callMcpTool(app, userId, "write", { chat, path, content: path })).isError).toBe(
+        false,
+      );
+    const lsA = await callMcpTool(app, userId, "ls", { chat: openA.chat });
     expect(lsA.text).toContain("OnlyInA");
     expect(lsA.text).not.toContain("OnlyInB");
 
-    const lsB = await callMcpTool(app, userId, "ls", { chat: parsedOpenB.chat });
-    expect(lsB.isError).toBe(false);
-    expect(lsB.text).toContain("OnlyInB");
-    expect(lsB.text).not.toContain("OnlyInA");
-
-    // Create a third Space C sharing the 4-hex prefix "a3f2" with Space A (later createdAt)
-    await app.projectRepo.create({ id: spaceCId, userId, title: "Space C" });
-    await db
-      .update(schema.projects)
-      .set({ createdAt: new Date(Date.now() + 10_000) })
-      .where(eq(schema.projects.id, spaceCId));
-
-    // space(command: "list") now disambiguates both to 5 chars
-    const listedAfter = await callMcpTool(app, userId, "space", { command: "list" });
-    expect(listedAfter.isError).toBe(false);
-    const parsedListAfter = JSON.parse(listedAfter.first) as {
-      spaces: Array<{ id: string; name: string; role: string }>;
-    };
-    expect(parsedListAfter.spaces).toEqual([
-      { id: "a3f21", name: "Space A", role: "owner" },
-      { id: "9d01", name: "Space B", role: "owner" },
-      { id: "a3f29", name: "Space C", role: "owner" },
-    ]);
-
-    // Simultaneous opens each get their own handle, never a collision.
-    const simultaneous = await Promise.all(
-      ["a3f21", "a3f29", "a3f21", "a3f29"].map(async (space) => {
-        const opened = await callMcpTool(app, userId, "space", { command: "open", space });
-        expect(opened.isError).toBe(false);
-        return (JSON.parse(opened.first) as { chat: string }).chat;
-      }),
+    // A chat-ref argument takes the cross-Space form: its own Space runs, another answers why not.
+    expect(
+      (await callMcpTool(app, userId, "thread_history", { chat: openA.chat, ref: openA.chat }))
+        .isError,
+    ).toBe(false);
+    expect(
+      (await callMcpTool(app, userId, "thread_history", { chat: openA.chat, ref: openB.chat }))
+        .first,
+    ).toBe(
+      `c2 is in ${titleB}; messages and history stay in one Space: open that Space and call from its chat. (thread_in_other_space)`,
     );
-    expect(new Set([parsedOpenA.chat, parsedOpenB.chat, ...simultaneous]).size).toBe(6);
-    const openedC = await callMcpTool(app, userId, "space", { command: "open", space: "Space C" });
-    const { chat: chatC } = JSON.parse(openedC.first) as { chat: string };
+    expect(
+      (
+        await callMcpTool(app, userId, "thread_history", {
+          chat: openA.chat,
+          ref: `${slugA}-unissued/c1`,
+        })
+      ).first,
+    ).toBe("Thread not found (thread_not_found)");
 
-    // The retired "<space prefix>:cN" form never resolves, even where a chat recorded it, so an
-    // address issued before handles came from one sequence can't reach Space C's chats.
-    const threadA1 = await app.threadRepos.threads.findReadableByRef(
-      { projectId: spaceAId, userId },
-      "c1",
+    // Rename issues a slug from the new title; the old one keeps resolving, and renaming back
+    // reuses the slug that title already had.
+    const renamedTitle = uniqueTitle("Ember Vale");
+    await app.projectRepo.rename(spaceA.id as ProjectId, renamedTitle);
+    expect(await app.spaceSlugs.issue({ id: spaceA.id as ProjectId, name: renamedTitle })).toBe(
+      slugOf(renamedTitle),
     );
-    await db
-      .update(schema.threads)
-      .set({
-        metadata: sql`jsonb_set(${schema.threads.metadata}, '{mcpChangeLog,handle}', '"a3f2:c1"')`,
-      })
-      .where(eq(schema.threads.id, threadA1!.id));
-    for (const retired of ["a3f2:c1", "a3f29:c1", spaceCId]) {
-      const stale = await callMcpTool(app, userId, "write", {
-        chat: retired,
-        path: "StaleWrite",
-        content: "must not land anywhere",
-      });
-      expect(stale.isError).toBe(true);
-      expect(stale.text).toBe(UNKNOWN_CHAT_ERROR);
-    }
-    const lsC = await callMcpTool(app, userId, "ls", { chat: chatC });
-    expect(lsC.isError).toBe(false);
-    expect(lsC.text).not.toContain("StaleWrite");
+    expect((await chatIn(userId, slugA)).chat).toBe(`${slugOf(renamedTitle)}/c2`);
+    expect((await callMcpTool(app, userId, "ls", { chat: openA.chat })).text).toContain("OnlyInA");
+    await app.projectRepo.rename(spaceA.id as ProjectId, titleA);
+    expect(await app.spaceSlugs.issue({ id: spaceA.id as ProjectId, name: titleA })).toBe(slugA);
 
-    // A trashed chat's handle is refused, and no later chat is ever issued it.
-    await db
-      .update(schema.threads)
-      .set({ deletedAt: new Date() })
-      .where(
-        eq(
-          schema.threads.id,
-          (await app.threadRepos.threads.findConnectedAppChat(userId, parsedOpenB.chat))!.id,
-        ),
-      );
-    expect((await callMcpTool(app, userId, "ls", { chat: parsedOpenB.chat })).text).toBe(
+    // A deleted Space's slug is never issued again: the next Space with its title takes `-2`,
+    // and the old slug and chat IDs reach nothing.
+    await app.projectRepo.softDelete(spaceB.id as ProjectId);
+    const spaceB2 = await app.projectRepo.create({ userId, title: titleB });
+    expect(await app.spaceSlugs.issue({ id: spaceB2.id as ProjectId, name: titleB })).toBe(
+      `${slugB}-2`,
+    );
+    expect((await callMcpTool(app, userId, "ls", { chat: openB.chat })).text).toBe(
       UNKNOWN_CHAT_ERROR,
     );
-    const reopenedB = await callMcpTool(app, userId, "space", {
-      command: "open",
-      space: "Space B",
-    });
-    expect((JSON.parse(reopenedB.first) as { chat: string }).chat).not.toBe(parsedOpenB.chat);
+    expect(
+      (await callMcpTool(app, userId, "space", { command: "open", space: slugB })).text,
+    ).toMatch(/^Space ".*" not found/);
 
-    // Joining an older Space that shares a prefix with another leaves existing handles alone.
-    const spaceDId = "9d01f000-0000-4000-8000-000000000004" as ProjectId;
-    await app.projectRepo.create({ id: spaceDId, userId, title: "Space D" });
-    await db
-      .update(schema.projects)
-      .set({ createdAt: new Date(0) })
-      .where(eq(schema.projects.id, spaceDId));
-    expect((await callMcpTool(app, userId, "ls", { chat: chatC })).isError).toBe(false);
+    // A slug another base holds is stepped past (`Tome 2` holds what the second `Tome` would take),
+    // and concurrent first reads of one Space agree on one slug.
+    const titleC = uniqueTitle("Tome");
+    const slugC = slugOf(titleC);
+    const tome2 = await app.projectRepo.create({ userId, title: `${titleC} 2` });
+    expect(await app.spaceSlugs.issue({ id: tome2.id as ProjectId, name: tome2.name })).toBe(
+      `${slugC}-2`,
+    );
+    const tomes = await Promise.all(
+      [1, 2, 3].map(() => app.projectRepo.create({ userId, title: titleC })),
+    );
+    const firstReads = await Promise.all(
+      [...tomes, ...tomes].map(async (space) => {
+        const [slugged] = await app.spaceSlugs.withSlugs([
+          { id: space.id as ProjectId, name: space.name },
+        ]);
+        return slugged?.slug;
+      }),
+    );
+    expect(firstReads.slice(0, 3)).toEqual(firstReads.slice(3));
+    expect([...firstReads.slice(0, 3)].sort()).toEqual([slugC, `${slugC}-3`, `${slugC}-4`]);
+  });
 
-    // Viewer calling space(command: "open") receives clean 403 tool error
+  it("3b. resolves a shared Space for a member until access is lost; retired chat IDs never parse; Viewers get 403", async () => {
+    const ownerId = randomUUID() as UserId;
+    const memberId = randomUUID() as UserId;
     const viewerId = randomUUID() as UserId;
-    await db.insert(schema.users).values(conformanceUserValues(viewerId, `ext-${viewerId}`));
-    await db.insert(schema.spaceMembers).values({
-      spaceId: spaceAId,
-      userId: viewerId,
-      role: "read",
-    });
-    const viewerOpen = await callMcpTool(app, viewerId, "space", {
-      command: "open",
-      space: spaceAId,
-    });
-    expect(viewerOpen.isError).toBe(true);
+    for (const id of [ownerId, memberId, viewerId])
+      await db.insert(schema.users).values(conformanceUserValues(id, `ext-${id}`));
+    const title = uniqueTitle("Shared Vale");
+    const space = await app.projectRepo.create({ userId: ownerId, title });
+    const slug = await app.spaceSlugs.issue({ id: space.id as ProjectId, name: title });
+    await db.insert(schema.spaceMembers).values([
+      { spaceId: space.id, userId: memberId, role: "edit" },
+      { spaceId: space.id, userId: viewerId, role: "read" },
+    ]);
+
+    const opened = await callMcpTool(app, memberId, "space", { command: "open", space: slug });
+    const { chat } = JSON.parse(opened.first) as { chat: string };
+    expect(chat).toBe(`${slug}/c1`);
+    expect((await callMcpTool(app, memberId, "ls", { chat })).isError).toBe(false);
+    // A chat ID names the chat its own user opened, never another user's.
+    expect((await callMcpTool(app, ownerId, "ls", { chat })).text).toBe(UNKNOWN_CHAT_ERROR);
+
+    for (const retired of ["a3f2:c1", "chat-1", `${space.id}/c1`, space.id])
+      expect((await callMcpTool(app, memberId, "ls", { chat: retired })).text).toBe(
+        UNKNOWN_CHAT_ERROR,
+      );
+
+    const viewerOpen = await callMcpTool(app, viewerId, "space", { command: "open", space: slug });
     expect(viewerOpen.text).toBe("You need edit access to this Space to run MCP tools in it.");
+
+    await db
+      .delete(schema.spaceMembers)
+      .where(
+        sql`${schema.spaceMembers.spaceId} = ${space.id} AND ${schema.spaceMembers.userId} = ${memberId}`,
+      );
+    expect((await callMcpTool(app, memberId, "ls", { chat })).text).toBe(UNKNOWN_CHAT_ERROR);
+    expect(
+      (await callMcpTool(app, memberId, "space", { command: "open", space: slug })).text,
+    ).toMatch(/not found|do not have any/);
   });
 
   it("4. soft-deleting a chat rejects its handle, allows opening a new chat, and Trash restore re-enables the old handle", async () => {

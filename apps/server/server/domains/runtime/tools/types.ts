@@ -179,7 +179,7 @@ export interface ToolMcpOverride {
   description?: { append: string } | { replace: string };
   /** Connected-app MCP only: stripped from the input schema and injected on every call. */
   connectedAppFixedArgs?: JsonObject;
-  /** Connected-app MCP only: arguments naming a chat, which also accept a chat handle (`chat-1482`). */
+  /** Connected-app MCP only: arguments naming a chat, which also accept a chat ID across Spaces (`ashen-vale/c3`). */
   chatRefArgs?: readonly string[];
 }
 

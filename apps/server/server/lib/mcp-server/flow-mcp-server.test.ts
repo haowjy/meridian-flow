@@ -8,26 +8,7 @@ import { createInMemoryEventSink } from "../../domains/observability/index.js";
 import { createInMemoryUserRepository } from "../../domains/projects/index.js";
 import { createToolRegistry } from "../../domains/runtime/index.js";
 import { provisionAuthenticatedUser, type ResolvedExternalUser } from "../auth.js";
-import { createFlowMcpServer, type FlowMcpServerDeps, spaceShortId } from "./flow-mcp-server.js";
-
-describe("spaceShortId", () => {
-  it("uses a 4-char lowercase hex prefix when unique", () => {
-    const id = "A3F2-1234-4000-8000-000000000001";
-    expect(spaceShortId(id, [id])).toBe("a3f2");
-    expect(spaceShortId(id, [id, "9d01-0000-4000-8000-000000000002"])).toBe("a3f2");
-  });
-
-  it("extends the prefix to the shortest unique length on collision", () => {
-    const a = "a3f21000-0000-4000-8000-000000000001";
-    const b = "a3f29000-0000-4000-8000-000000000002";
-    expect(spaceShortId(a, [a, b])).toBe("a3f21");
-    expect(spaceShortId(b, [a, b])).toBe("a3f29");
-
-    const c = "a3f210a0-0000-4000-8000-000000000003";
-    expect(spaceShortId(a, [a, b, c])).toBe("a3f2100");
-    expect(spaceShortId(c, [a, b, c])).toBe("a3f210a");
-  });
-});
+import { createFlowMcpServer, type FlowMcpServerDeps } from "./flow-mcp-server.js";
 
 describe("WorkOS first-connect MCP provisioning", () => {
   const issuerUrl = "https://auth.example.test";
@@ -120,6 +101,7 @@ describe("WorkOS first-connect MCP provisioning", () => {
         }),
       resolveWorkOsUser: options.resolveWorkOsUser,
       projects: {} as FlowMcpServerDeps["projects"],
+      spaceSlugs: {} as FlowMcpServerDeps["spaceSlugs"],
       workRepo: {} as FlowMcpServerDeps["workRepo"],
       threadRepos: {} as FlowMcpServerDeps["threadRepos"],
       blocks: {} as FlowMcpServerDeps["blocks"],

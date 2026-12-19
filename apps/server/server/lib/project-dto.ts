@@ -1,6 +1,6 @@
 import type { Project, ProjectDto } from "@meridian/contracts/projects";
 
-export function projectDto(project: Project): ProjectDto {
+export function projectDto(project: Project & { slug: string }): ProjectDto {
   const { name, systemPrompt, ...rest } = project;
   return { ...rest, title: name, description: systemPrompt };
 }
