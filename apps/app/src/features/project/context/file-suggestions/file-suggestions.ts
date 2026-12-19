@@ -1,5 +1,9 @@
 import { normalEntryName } from "@meridian/contracts/context-entry-validation";
-import { type ProjectContextTreeScheme, readSegment } from "@meridian/contracts/protocol";
+import {
+  entryTitle,
+  type ProjectContextTreeScheme,
+  readSegment,
+} from "@meridian/contracts/protocol";
 import type { TreeEntry, TreeView } from "@/core/project-tree/tree-view";
 
 export type FileSuggestionKind = "file" | "dir";
@@ -95,12 +99,14 @@ export function matchFileSuggestions(
 }
 
 function matchRank(entry: FileSuggestion, nameQuery: string, pathQuery: string): number | null {
-  const name = entry.name.toLocaleLowerCase();
+  const title = entryTitle(entry);
+  const name = title.toLocaleLowerCase();
   const at = (index: number) =>
     name.startsWith(nameQuery, index) || name.startsWith(pathQuery, index);
   if (at(0)) return 0;
   if (nameBoundaryIndexes(name).some(at)) return 1;
-  return entry.path.toLocaleLowerCase().includes(pathQuery) ? 2 : null;
+  const shownPath = [...entry.parents, title].join("/").toLocaleLowerCase();
+  return shownPath.includes(pathQuery) ? 2 : null;
 }
 
 function nameBoundaryIndexes(name: string): number[] {
