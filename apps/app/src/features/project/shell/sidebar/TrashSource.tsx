@@ -1,6 +1,10 @@
 import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { COMMENT_FOLDER, isReservedCommentPath } from "@meridian/contracts/address";
+import {
+  COMMENT_FOLDER,
+  isReservedCommentPath,
+  PERSONAL_SPACE_ALIAS,
+} from "@meridian/contracts/address";
 import { readSegment } from "@meridian/contracts/protocol";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Folder, Link2, MessageSquare } from "lucide-react";
@@ -33,7 +37,7 @@ import { useClock } from "@/hooks/use-clock";
 import { formatElapsed } from "@/lib/relative-time";
 import { useEntryMenu } from "../../context/ContextEntryActions";
 import { fileKindIcon } from "../../context/context-file-icon";
-import { schemeLocation } from "../../context/context-schemes";
+import { mountLabel, schemeLocation } from "../../context/context-schemes";
 import { useDocumentTrashRestore } from "../../context/DocumentTrashRestoreProvider";
 import { entryKey, trashDragEntry, trashRef } from "../../context/entry-drag/entry";
 import {
@@ -61,7 +65,8 @@ export function TrashSource({
   drop?: SourceDrop;
 }) {
   const query = useDocumentTrash(projectId);
-  const { personalMount } = useSpaceMounts(projectId);
+  const { personal: personalState } = useSpaceMounts(projectId);
+  const personalMount = personalState?.state === "attached" ? personalState.mount : null;
   const client = useQueryClient();
   const accountId = useAccountId();
   const epoch = useAccountEpochSignal();
@@ -347,7 +352,7 @@ function trashLocation(entry: Pick<TrashEntry, "scheme" | "isPersonal" | "folder
     (folder) => Boolean(folder) && readSegment(folder).name !== COMMENT_FOLDER,
   );
   if (entry.isPersonal) {
-    return [t`Your files`, ...folders].join(" / ");
+    return [mountLabel(PERSONAL_SPACE_ALIAS), ...folders].filter(Boolean).join(" / ");
   }
   return schemeLocation(entry.scheme, folders);
 }

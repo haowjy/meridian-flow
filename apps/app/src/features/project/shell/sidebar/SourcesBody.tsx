@@ -1,4 +1,5 @@
 import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import {
   ASSETS_ROOT,
   ORIGINALS_ROOT,
@@ -6,7 +7,11 @@ import {
   UNFILED_ROOT,
 } from "@meridian/contracts/address";
 import { agentsLocationOf, agentsRootOf } from "@meridian/contracts/agents";
-import type { ProjectContextTreeScheme, SpaceMountSummary } from "@meridian/contracts/protocol";
+import type {
+  PersonalMount,
+  ProjectContextTreeScheme,
+  SpaceMountSummary,
+} from "@meridian/contracts/protocol";
 import { sourceAddress, UNOWNED_SOURCE_SCHEMES } from "@meridian/contracts/protocol";
 import {
   Bot,
@@ -15,6 +20,7 @@ import {
   Link2,
   type LucideIcon,
   MessageSquare,
+  Plus,
   Trash2,
 } from "lucide-react";
 import {
@@ -38,14 +44,22 @@ import {
   writeSourceView,
 } from "@/client/project-shell/store";
 import { type TreeViewResult, useProjectTreeViews } from "@/client/query/useProjectTree";
-import { useMountedTreeView, useSpaceMounts } from "@/client/query/useSpaceMounts";
+import {
+  useMountedTreeView,
+  useSetPersonalSpaceDetached,
+  useSpaceMounts,
+} from "@/client/query/useSpaceMounts";
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { useWorks } from "@/client/query/useWorks";
+import { notifyFailure } from "@/components/app/failure-toast";
 import { WorkIdentity } from "@/components/app/WorkIdentity";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
+import { IconButton } from "@/components/ui/icon-button";
+import { ListRow } from "@/components/ui/list-row";
 import { ListSectionHeader } from "@/components/ui/list-section";
 import { role } from "@/components/ui/roles";
+import type { RowMenu } from "@/components/ui/row-menu";
 import { SettledSearchField } from "@/components/ui/search-field";
 import { tabListKeys } from "@/components/ui/tab-keys";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -82,7 +96,7 @@ import { useTrashNavigation } from "../../routing/ProjectNavigationContext";
 import { useShellTreeVersion } from "../../tree-version";
 import { useOptionalMainItem, useShownDraft } from "../../views";
 import { AgentsSource } from "./AgentsSource";
-import { AttachedSpacesSource } from "./AttachedSpacesSource";
+import { AttachedSpacesSource, detachSpaceMenuItem } from "./AttachedSpacesSource";
 import {
   type ChangesScope,
   useChangesScope,
@@ -133,7 +147,7 @@ type WriteSources = {
   closeAgentFolders: () => void;
   catalogs: Record<TreeKey, TreeViewResult>;
   writable: Record<TreeKey, boolean>;
-  personalMount: SpaceMountSummary | null;
+  personal: PersonalMount | undefined;
   personalTree: TreeViewResult;
   personalWritable: boolean;
   changes: ChangesScope;
@@ -274,14 +288,16 @@ function PersonalSpaceSource({ drop }: { drop: SourceDrop }) {
     editorWorkId,
     activeDocumentId,
     activeMountAlias,
-    personalMount,
+    personal,
     personalTree,
     personalWritable,
     changes,
     onSelectFile,
     onPicked,
   } = useWriteSources();
+  const setPersonalDetached = useSetPersonalSpaceDetached(projectId);
   const [view, setView] = useSourceViewState(projectId, "personal", changes.work);
+  const personalMount = personal?.state === "attached" ? personal.mount : null;
   const mounted = useMountedSpaceTree({
     projectId,
     areaKey: "personal",
@@ -303,6 +319,44 @@ function PersonalSpaceSource({ drop }: { drop: SourceDrop }) {
     onPicked,
     enabled: view === "changes",
   });
+  const togglePersonal = useCallback(
+    (detached: boolean) => {
+      void setPersonalDetached.mutateAsync(detached).catch((error) =>
+        notifyFailure({
+          key: `personal-mount:${projectId}`,
+          title: detached ? t`Couldn't detach` : t`Couldn't attach`,
+          detail: error,
+        }),
+      );
+    },
+    [projectId, setPersonalDetached],
+  );
+
+  const personalMenu = useMemo<RowMenu>(
+    () => ({
+      groups: [[detachSpaceMenuItem(setPersonalDetached.isPending)]],
+      onSelect(id) {
+        if (id === "detach") togglePersonal(true);
+      },
+    }),
+    [setPersonalDetached.isPending, togglePersonal],
+  );
+
+  if (personal?.state === "detached") {
+    return (
+      <SourcePane label={t`Your files`}>
+        <div className="px-2">
+          <ListRow
+            icon={Plus}
+            title={<Trans>Attach your files</Trans>}
+            onOpen={() => togglePersonal(false)}
+            dimmed
+          />
+        </div>
+      </SourcePane>
+    );
+  }
+
   return (
     <ContextTreePanel
       scheme="space"
@@ -316,6 +370,7 @@ function PersonalSpaceSource({ drop }: { drop: SourceDrop }) {
       onSelectFile={onSelectFile}
       onPicked={onPicked}
       drop={drop}
+      headerMenu={{ label: t`Your files actions`, menu: personalMenu }}
       sourceView={
         changes.work
           ? { view, onChange: setView, count: changes.personalCount, ...changesView }
@@ -585,7 +640,7 @@ export function SourcesBody({
   WriteSources,
   | "catalogs"
   | "writable"
-  | "personalMount"
+  | "personal"
   | "personalTree"
   | "personalWritable"
   | "changes"
@@ -599,7 +654,9 @@ export function SourcesBody({
 > & {
   contextLive: boolean;
 }) {
-  const { personalMount } = useSpaceMounts(projectId);
+  const { personal } = useSpaceMounts(projectId);
+  const personalMount = personal?.state === "attached" ? personal.mount : null;
+  const showPersonalTab = personal?.state === "attached" || personal?.state === "detached";
   const mainView = useOptionalMainItem();
   const main = mainView?.item;
   const activeDocumentId = main?.kind === "document" ? main.documentId : null;
@@ -620,7 +677,7 @@ export function SourcesBody({
   }, []);
   const accountId = useAccountId();
   const picked = useSidebarSection(accountId, projectId);
-  const source = picked === "personal" && personalMount === null ? "space" : picked;
+  const source = picked === "personal" && !showPersonalTab ? "space" : picked;
   const shownRef = useRef(source);
   shownRef.current = source;
   const [agentFolderSection, setAgentFolderSection] = useState<SidebarSection | null>(null);
@@ -667,9 +724,9 @@ export function SourcesBody({
   }, [creatingMountAlias, creatingScheme, creatingPath, personalMount, follow]);
   const changes = useChangesScope(projectId);
   const tabs = useMemo<readonly SidebarSection[]>(() => {
-    const rest = personalMount === null ? TREE_TABS.filter((tab) => tab !== "personal") : TREE_TABS;
+    const rest = showPersonalTab ? TREE_TABS : TREE_TABS.filter((tab) => tab !== "personal");
     return ["chat", ...rest];
-  }, [personalMount]);
+  }, [showPersonalTab]);
   const foot = FOOT_SOURCES;
   const changesDrafts = useMemo(() => changes.drafts.map((draft) => draft.id), [changes.drafts]);
   const changesCommands = usePressCommands({
@@ -857,7 +914,7 @@ export function SourcesBody({
       closeAgentFolders,
       catalogs,
       writable,
-      personalMount,
+      personal,
       personalTree,
       personalWritable,
       changes,
@@ -877,7 +934,7 @@ export function SourcesBody({
       closeAgentFolders,
       catalogs,
       writable,
-      personalMount,
+      personal,
       personalTree,
       personalWritable,
       changes,

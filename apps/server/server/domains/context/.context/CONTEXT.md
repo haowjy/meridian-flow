@@ -25,7 +25,9 @@ can read it as a hand-made dependency.
   A handoff starts a new lineage. Writers can take notes out of a lineage but
   cannot create or move files into it, because lineage Scratch holds the AI's
   working notes ([Scratch](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/work/scratch.md#lifecycle)).
-- `~/spaces/me/` is relative to the authenticated viewer and has no mount row. Home's list
+- `~/spaces/me/` is relative to the authenticated viewer and has no mount row; it is attached
+  by default and detachable per member per Space (`space_members.personal_detached_at`), so
+  both `projectSpaceMounts` and `resolveSpaceMount("me")` gate on that state. Home's list
   is separate from the Personal Space. Explicit mount aliases use the mount node's Live
   segment; `me` is reserved. Read-only attachments show Live; editable ones may show a
   draft. Mounts hide the target's control folders and its own mounts, including in search

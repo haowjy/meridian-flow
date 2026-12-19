@@ -821,7 +821,7 @@ export function ProjectDocumentNavigationProvider({
   const captureNavigation = route?.capture;
   const openTrash = route?.openTrash;
   const standings = useProjectStandings();
-  const trees = useProjectTrees(projectId);
+  const trees = useProjectTrees(projectId, { includeMounts: true });
   const treesRef = useRef(trees);
   treesRef.current = trees;
   const placeRef = useRef<DocumentPlacementPort | null>(null);

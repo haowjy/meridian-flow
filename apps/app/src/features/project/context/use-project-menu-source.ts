@@ -75,7 +75,8 @@ export function useProjectMenuSource({
 }): ProjectMenuSource {
   const version = useTreeVersion();
   const spaceView = useProjectTreeView(projectId, "space", { workId: null, version });
-  const { personalMount } = useSpaceMounts(projectId);
+  const { personal } = useSpaceMounts(projectId);
+  const personalMount = personal?.state === "attached" ? personal.mount : null;
   const personalView = useMountedTreeView(personalMount, {
     enabled: personalMount !== null,
     version,

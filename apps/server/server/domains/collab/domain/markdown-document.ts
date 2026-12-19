@@ -114,6 +114,9 @@ export type MarkdownDocumentEngine = {
     >
   >;
   readAsMarkdown(documentId: string): Promise<Result<string, SyncError>>;
+  readLiveBlocks(
+    documentId: string,
+  ): Promise<Result<readonly { body: string; gap: string }[], SyncError>>;
   readWrittenText(documentId: DocumentId): Promise<string>;
   seedFromMarkdown(
     documentId: string,
@@ -457,6 +460,27 @@ export function createMarkdownDocumentEngine<Tx>(
     async readAsMarkdown(documentId) {
       const read = await readVersionedMarkdown(documentId);
       return read.ok ? Ok(read.value.content) : read;
+    },
+
+    async readLiveBlocks(documentId) {
+      const id = documentId as DocumentId;
+      const format = await documentFormat(id);
+      if (!format.ok) return format;
+      if (format.value.schemaType === "code") {
+        return Err({
+          code: "corrupt_state",
+          documentId: id,
+          message: `readLiveBlocks expects a document schema, got ${format.value.filetype}`,
+        });
+      }
+      return Ok(
+        await readFormattedRoom(liveRoom(id), null, async (doc) => {
+          const blocks = blocksOf(doc);
+          if (isEmptyDocument(blocks)) return [];
+          const links = await spelling(id, blocks, LIVE_VIEW);
+          return deps.codec.serializeBlocks(blocks, links).map(({ body, gap }) => ({ body, gap }));
+        }),
+      );
     },
 
     readWrittenText: (id) => readRoom(liveRoom(id), async (doc) => writtenText(doc)),

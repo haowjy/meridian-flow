@@ -1,9 +1,12 @@
 import { t } from "@lingui/core/macro";
-import { titleFromPath } from "@meridian/contracts";
 import { COMMENT_FOLDER } from "@meridian/contracts/address";
 import type { DraftItem } from "@meridian/contracts/drafts";
 import { readSegment } from "@meridian/contracts/protocol";
-import { type DisplayLocation, folderOf } from "@/features/chat/document-display-name";
+import {
+  type DisplayLocation,
+  folderOf,
+  locationDisplayName,
+} from "@/features/chat/document-display-name";
 import { areaOf, schemeLabel } from "@/features/project/context/context-schemes";
 import type { FolderChange } from "./tree-groups";
 
@@ -39,8 +42,7 @@ export function folderChangeBadge(change: FolderChange): ChangeBadgeKind | null 
   return null;
 }
 
-const nameOf = (location: DisplayLocation | null | undefined) =>
-  (location && titleFromPath(location.path)) || t`Untitled document`;
+const nameOf = (location: DisplayLocation | null | undefined) => locationDisplayName(location);
 
 function folderSegmentsOf(location: NonNullable<DraftItem["contextLocation"]>): string[] {
   const { area, rest } = areaOf(location.scheme, location.path);

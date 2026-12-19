@@ -4,22 +4,18 @@ import { PERSONAL_SPACE_ALIAS } from "@meridian/contracts/address";
 import { normalEntryName } from "@meridian/contracts/context-entry-validation";
 import type { AttachSpaceMountInput, UpdateSpaceMountInput } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
-import { spaceMounts } from "@meridian/database/schema";
+import { projects, spaceMembers, spaceMounts } from "@meridian/database/schema";
 import { LIVE, ROOT, userActor } from "@meridian/project-tree";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import {
   currentDrizzleDb,
   requireWriteKeys,
   runInDrizzleTransaction,
 } from "../../shared/drizzle-transaction.js";
+import { findPersonalSpace } from "../../shared/personal-space.js";
 import { isUuid } from "../../shared/uuid.js";
 import type { FileAccessChanges } from "../file-policy/index.js";
-import {
-  accessibleSpace,
-  activeSpaceMounts,
-  projectSpaceMounts,
-  type TreeListStore,
-} from "../tree/index.js";
+import { accessibleSpace, projectSpaceMounts, type TreeListStore } from "../tree/index.js";
 
 type Scope = { spaceId: string; userId: string };
 
@@ -41,8 +37,37 @@ export function createSpaceMounts(
   }
 
   return {
-    list: ({ spaceId, userId }: Scope) => activeSpaceMounts(db, spaceId, userId),
     listForViewer: ({ spaceId, userId }: Scope) => projectSpaceMounts(db, spaceId, userId),
+    async setPersonalDetached(scope: Scope, detached: boolean) {
+      if (!isUuid(scope.spaceId) || !isUuid(scope.userId)) return false;
+      return change(scope, [], async () => {
+        const tx = currentDrizzleDb(db);
+        const [personal, [space]] = await Promise.all([
+          findPersonalSpace(tx, scope.userId),
+          tx
+            .select({ id: projects.id })
+            .from(projects)
+            .where(and(eq(projects.id, scope.spaceId as ProjectId), isNull(projects.deletedAt))),
+        ]);
+        if (!personal || !space || personal.id === scope.spaceId) return false;
+        const [updated] = await tx
+          .update(spaceMembers)
+          .set({
+            personalDetachedAt: detached ? new Date() : null,
+            updatedAt: new Date(),
+          })
+          .where(
+            and(
+              eq(spaceMembers.spaceId, scope.spaceId as ProjectId),
+              eq(spaceMembers.userId, scope.userId as UserId),
+            ),
+          )
+          .returning({ spaceId: spaceMembers.spaceId });
+        if (!updated) return false;
+        await access?.publish({ mountOriginId: scope.spaceId, mountTargetId: personal.id });
+        return true;
+      });
+    },
     async attach(scope: Scope, input: AttachSpaceMountInput) {
       if (!isUuid(input.targetSpaceId) || input.targetSpaceId === scope.spaceId) return null;
       return change(scope, [input.targetSpaceId], async () => {

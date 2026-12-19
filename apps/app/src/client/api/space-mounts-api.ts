@@ -1,12 +1,14 @@
 import {
   type AttachSpaceMountInput,
   apiExtractToSpacePath,
+  apiPersonalMountPath,
   apiProjectMountsPath,
   type ExtractToSpaceRequest,
   type ExtractToSpaceResponse,
   extractToSpaceResponseSchema,
   type ProjectMountsResponse,
   projectMountsResponseSchema,
+  type UpdatePersonalMountInput,
   type UpdateSpaceMountInput,
 } from "@meridian/contracts/protocol";
 import { deleteRequest, getJson, patchJson, postJson } from "./http-client";
@@ -52,6 +54,16 @@ export function detachSpaceMount(
   options?: RequestOptions,
 ): Promise<void> {
   return deleteRequest(`${apiProjectMountsPath(projectId)}/${encodeURIComponent(nodeId)}`, {
+    signal: options?.signal,
+  });
+}
+
+export async function updatePersonalMount(
+  projectId: string,
+  data: UpdatePersonalMountInput,
+  options?: RequestOptions,
+): Promise<void> {
+  await patchJson<null>(apiPersonalMountPath(projectId), data, {
     signal: options?.signal,
   });
 }

@@ -184,7 +184,7 @@ export function useDraftLists(
       ),
     [lists],
   );
-  const { mounts, personalMount } = useSpaceMounts(projectId ?? "", {
+  const { mounts, personal } = useSpaceMounts(projectId ?? "", {
     enabled: enabled && hasAttached,
   });
   const schemes = useMemo(
@@ -228,7 +228,7 @@ export function useDraftLists(
                   .flatMap(({ tree }) => tree?.findDocument(id) ?? [])
                   .at(0) ?? null,
             },
-            { mounts, personalMount },
+            { mounts, personal },
           )
         : null;
       const byDocument = new Map(files?.map((file) => [file.documentId, file]));
@@ -249,7 +249,7 @@ export function useDraftLists(
       });
     }
     return statuses;
-  }, [lists, enabled, trees, mounts, personalMount, works, deleted, noWork]);
+  }, [lists, enabled, trees, mounts, personal, works, deleted, noWork]);
 }
 
 export function useOwnerDrafts(

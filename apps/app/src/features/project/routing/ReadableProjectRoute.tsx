@@ -38,7 +38,11 @@ import { useDraftStanding } from "@/client/query/useDraftStanding";
 import { useDraftOnly, useOwnerDrafts } from "@/client/query/useOwnerDrafts";
 import { type TreeViewResult, useProjectTreeViews } from "@/client/query/useProjectTree";
 import { ownerOfSource, useProjectTrees } from "@/client/query/useProjectTrees";
-import { useMountedTreeView, useSpaceMounts } from "@/client/query/useSpaceMounts";
+import {
+  useMountedTreeView,
+  useMountsInStandings,
+  useSpaceMounts,
+} from "@/client/query/useSpaceMounts";
 import { isEditorScheme } from "@/client/stores";
 import { treeRouteLocation } from "@/lib/tree-address";
 import { originalBrowserSearch } from "@/router-search";
@@ -195,11 +199,12 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
       ? { workId: null }
       : contextOwner(scratchWork ?? null, lineage);
   const mountAlias = documentDestination?.mountAlias ?? null;
-  const spaceMounts = useSpaceMounts(projectId, { enabled: mountAlias !== null });
+  const spaceMounts = useSpaceMounts(projectId);
+  useMountsInStandings(projectId);
   const selfPersonalMount =
     mountAlias === PERSONAL_SPACE_ALIAS &&
     spaceMounts.isResolved &&
-    spaceMounts.personalMount === null;
+    spaceMounts.personal?.state === "self";
   useLayoutEffect(() => {
     if (!selfPersonalMount || !documentDestination || !navigation) return;
     const ticket = navigation.captureForEntry(location.state.__TSR_key ?? "");
@@ -426,9 +431,10 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
   );
   const coordinator = useContextRemovalCoordinator();
   const holding = replayAddress?.kind === "held" ? boundDocumentId : null;
+  const goingBackId = holding ?? markedId ?? closingDocumentId ?? null;
   const retained = useSyncExternalStore(
     coordinator.subscribe,
-    () => !!holding && coordinator.isGoingBack(projectId, holding),
+    () => !!goingBackId && coordinator.isGoingBack(projectId, goingBackId),
   );
   const heldOutcome: "follow" | "trash" | "wait" | null = !holding
     ? null
@@ -465,8 +471,9 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
     );
   }, [heldAttempt]);
   const answer = addressKind === "plain" ? replayAddress : draftAddress;
-  const documentResult: DocumentAddressResult | undefined =
-    answer?.kind === "found"
+  const documentResult: DocumentAddressResult | undefined = retained
+    ? undefined
+    : answer?.kind === "found"
       ? answer.result
       : answer?.kind === "absent"
         ? { kind: "unavailable" }

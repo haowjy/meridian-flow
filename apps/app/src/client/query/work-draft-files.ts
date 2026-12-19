@@ -1,6 +1,10 @@
 import { addressTitle } from "@meridian/contracts";
 import type { DraftItem, DraftListScope } from "@meridian/contracts/drafts";
-import { readSegment, type SpaceMountSummary } from "@meridian/contracts/protocol";
+import {
+  type PersonalMount,
+  readSegment,
+  type SpaceMountSummary,
+} from "@meridian/contracts/protocol";
 import type { TreeView } from "@/core/project-tree/tree-view";
 import type { TreeLocation } from "@/lib/tree-address";
 import { treeRouteLocation } from "@/lib/tree-address";
@@ -17,7 +21,7 @@ export type ReviewFileTarget = {
 
 export type DraftMountSource = {
   mounts: readonly Pick<SpaceMountSummary, "targetSpaceId" | "alias">[];
-  personalMount?: Pick<SpaceMountSummary, "targetSpaceId" | "alias"> | null;
+  personal?: PersonalMount | null;
 };
 
 export function projectWorkDraftFiles(
@@ -30,8 +34,8 @@ export function projectWorkDraftFiles(
   const mountAliasByList = new Map<string, string>();
   if (lists?.length && mounts) {
     const aliasBySpace = new Map(mounts.mounts.map((mount) => [mount.targetSpaceId, mount.alias]));
-    if (mounts.personalMount) {
-      aliasBySpace.set(mounts.personalMount.targetSpaceId, mounts.personalMount.alias);
+    if (mounts.personal?.state === "attached") {
+      aliasBySpace.set(mounts.personal.mount.targetSpaceId, mounts.personal.mount.alias);
     }
     for (const scope of lists) {
       if (scope.scope !== "attached" || !scope.targetSpaceId) continue;

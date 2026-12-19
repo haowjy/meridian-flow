@@ -7,7 +7,7 @@ import type { ReadCommand } from "../tool/types.js";
 import type { DocumentView, ScopeResult } from "./document-view.js";
 import { resolveViewScope } from "./resolve-view.js";
 
-const READ_TOKEN_LIMIT = 10_000;
+export const READ_TOKEN_LIMIT = 10_000;
 
 function isCjkCodePoint(point: number): boolean {
   return (
@@ -19,7 +19,7 @@ function isCjkCodePoint(point: number): boolean {
   );
 }
 
-function estimateTokens(text: string): number {
+export function estimateTokens(text: string): number {
   let tokens = 0;
   for (let i = 0; i < text.length; i++) {
     const point = text.codePointAt(i) as number;
