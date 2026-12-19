@@ -69,7 +69,7 @@ description: Read and edit documents in Meridian Flow Spaces over the meridian-f
 # Meridian Flow MCP
 
 1. Check for `meridian.toml` in the current directory (or parent repo root) and read `[flow] space_id` if present.
-2. Call `space(command: "open")` once, passing that `space_id` as `space` (or, with several Spaces and no `space_id`, call `space(command: "list")` first and pick or ask the user). It returns the chat's handle, such as `ashen-vale/c14` (recorded for that chat so it keeps working even if the Space is renamed or its slug is taken over), and the guide for that Space.
+2. Call `space(command: "open")` once, passing that `space_id` as `space` (or, with several Spaces and no `space_id`, call `space(command: "list")` first and pick or ask the user). It returns the chat's handle, such as `ashen-vale/c14` (keeps working after a Space rename until another Space takes over the old slug), and the guide for that Space.
 3. Pass that `chat` on every other Flow tool call (`read`, `ls`, `grep`, `write`, `edit`, `work`, `comment`); only `space open` takes `space`. To work in another Space, open it too and use that chat's ID there.
 4. Respect the writer's Draft / Auto-apply setting in Flow. Edits land in the connected-app chat that `space open` created, where the writer can review, apply, discard, or undo them.
 ````

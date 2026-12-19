@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { normalizeOutsideChatHandle } from "@meridian/contracts/handles";
+import { formatChatHandle, parseChatHandle } from "@meridian/contracts/handles";
 import type { ThreadId } from "@meridian/contracts/runtime";
 import { ProtocolError } from "@modelcontextprotocol/server";
 import type {
@@ -297,8 +297,10 @@ export function createWebhooks(deps: {
       if (params.name !== INBOX_EVENT_NAME) return;
       const url = callbackUrl(params.delivery.url).toString();
       const { chat } = chatArguments(params.arguments);
-      const normalized = normalizeOutsideChatHandle(chat);
-      await deps.store.remove(subscriptionId(auth, url, params.name, { chat: normalized ?? chat }));
+      const handle = parseChatHandle(chat);
+      await deps.store.remove(
+        subscriptionId(auth, url, params.name, { chat: handle ? formatChatHandle(handle) : chat }),
+      );
     },
 
     async ring(threadId) {

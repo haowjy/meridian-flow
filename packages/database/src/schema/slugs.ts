@@ -8,7 +8,6 @@ import {
   text,
   timestamp,
   uniqueIndex,
-  uuid,
 } from "drizzle-orm/pg-core";
 
 // C collation makes byte-order prefix scans (`slug >= base AND slug < base || '.'`) use
@@ -41,14 +40,3 @@ export const slugs = pgTable(
     index("slugs_target_base").on(table.scope, table.target, table.base),
   ],
 );
-
-/**
- * Every outside chat handle `space open` issued (`ashen-vale/c14`, or `ashen-vale~2/c14` after a
- * takeover). Never deleted or updated: resolution looks up the whole handle here so a slug
- * changing hands never moves an existing chat's handle. `thread_id` has no foreign key.
- */
-export const outsideHandles = pgTable("outside_handles", {
-  handle: text("handle").primaryKey(),
-  threadId: uuid("thread_id").notNull(),
-  issuedAt: timestamp("issued_at", { withTimezone: true }).notNull().defaultNow(),
-});

@@ -6,7 +6,7 @@ import {
   type ListToolsResult,
   Server,
 } from "@modelcontextprotocol/server";
-import type { ConnectedAppStore, OutsideHandles } from "../../domains/mcp/index.js";
+import type { ConnectedAppStore } from "../../domains/mcp/index.js";
 import type { EventSink } from "../../domains/observability/index.js";
 import type { AgentRevisionStore, BoundAgentCatalog } from "../../domains/packages/index.js";
 import type {
@@ -54,7 +54,6 @@ export interface FlowMcpServerDeps {
   resolveWorkOsUser: (externalUserId: string) => Promise<ResolvedExternalUser | null>;
   projects: ProjectRepository;
   spaceSlugs: SpaceSlugs;
-  outsideHandles: OutsideHandles;
   workRepo: WorkRepository;
   threadRepos: Pick<
     ThreadRepositories,
@@ -110,7 +109,6 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
   const spaceHandles = createSpaceHandleResolver({
     projects: deps.projects,
     spaceSlugs: deps.spaceSlugs,
-    outsideHandles: deps.outsideHandles,
     workRepo: deps.workRepo,
     threadRepos: deps.threadRepos,
     workContext: deps.workContext,
@@ -124,7 +122,7 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
 
   const callExecutor = createMcpCallExecutor({
     projects: deps.projects,
-    outsideHandles: deps.outsideHandles,
+    spaceSlugs: deps.spaceSlugs,
     threadRepos: deps.threadRepos,
     blocks: deps.blocks,
     documentEvidence: deps.documentEvidence,
