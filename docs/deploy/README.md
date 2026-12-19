@@ -177,4 +177,19 @@ origin the object store's signed read URLs point at, which it reads from `S3_END
 as the server's. When they differ, the browser blocks every uploaded picture, figure and
 preview, and nothing fails at boot.
 
+### Telemetry and crash reporting
+
+All variables below are optional; leaving them unset disables the corresponding integration
+cleanly without failing startup or builds.
+
+| Variable | Service / stage | Purpose |
+|---|---|---|
+| `FLOW_POSTHOG_API_KEY` | server (runtime) | PostHog project API key for server-proxied product telemetry (`POST /api/m/e` and server outcome events) |
+| `FLOW_POSTHOG_HOST` | server (runtime) | PostHog ingest host (defaults to `https://us.i.posthog.com`) |
+| `FLOW_SENTRY_DSN` | server (runtime) | Sentry DSN for API server crash reporting (unexpected route failures, startup failures, uncaught exceptions/rejections) |
+| `VITE_SENTRY_DSN` | app (build time) | Sentry DSN baked into the browser bundle for client crash reporting; independent of the product telemetry opt-out |
+| `SENTRY_AUTH_TOKEN` | app (build time) | Makes `apps/app` production builds emit hidden source maps, upload them with `@sentry/vite-plugin` and delete the `.map` files from the built output; without it the build emits no source maps |
+| `SENTRY_ORG` | app (build time) | Sentry organization slug for source map upload |
+| `SENTRY_PROJECT` | app (build time) | Sentry project slug for source map upload |
+
 No external package-execution provider is part of the Meridian Flow v3 deployment contract.

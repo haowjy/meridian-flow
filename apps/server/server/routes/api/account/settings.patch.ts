@@ -10,6 +10,11 @@ export default defineEventHandler(async (event) => {
   const { app, user } = await requireAppUser(event);
   const settings = parseAccountSettingsPatch(await readBody(event));
   return serializeTransport(
-    await handlePatchAccountSettings(app.accountSettings, user.userId, settings),
+    await handlePatchAccountSettings(
+      app.accountSettings,
+      user.userId,
+      settings,
+      app.rawTelemetrySink,
+    ),
   );
 });

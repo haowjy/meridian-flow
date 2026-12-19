@@ -50,7 +50,11 @@ export function createDrizzleUserRepository(deps: DrizzleUserRepositoryDeps): Us
             })
             .where(eq(users.id, current.id));
         }
-        return { id: current.id as UserId, writingPackGivenAt: current.writingPackGivenAt };
+        return {
+          id: current.id as UserId,
+          writingPackGivenAt: current.writingPackGivenAt,
+          created: false,
+        };
       }
 
       return db.transaction(async (tx) => {
@@ -82,7 +86,7 @@ export function createDrizzleUserRepository(deps: DrizzleUserRepositoryDeps): Us
           .returning(selection);
         if (created) {
           await createPersonalSpace(tx, created.id);
-          return created;
+          return { ...created, created: true };
         }
 
         const [updated] = await tx
@@ -91,7 +95,7 @@ export function createDrizzleUserRepository(deps: DrizzleUserRepositoryDeps): Us
           .where(eq(users.externalId, input.externalId))
           .returning(selection);
         if (!updated) throw new Error("User provisioning did not return an internal user id");
-        return updated;
+        return { ...updated, created: false };
       });
     },
   };

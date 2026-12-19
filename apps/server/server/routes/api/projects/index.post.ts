@@ -26,18 +26,26 @@ export default defineEventHandler(async (event) => {
   const { project } = await runRouteCommand<{ status: "done"; project: ProjectDto }>(
     app.commands,
     { commandId, userId, projectId: id, kind: "project_create", mintsProject: true, body },
-    async () => ({
-      status: "done",
-      project: projectDto(
-        await app.createProject({
-          id,
-          userId,
-          title: body.title?.trim(),
-          description: body.description ?? null,
-          template: body.template,
-        }),
-      ),
-    }),
+    async () => {
+      const created = await app.createProject({
+        id,
+        userId,
+        title: body.title?.trim(),
+        description: body.description ?? null,
+        template: body.template,
+      });
+      app.telemetrySink.capture({
+        distinctId: userId,
+        event: "space_created",
+        properties: {
+          ...(body.template ? { template: body.template } : {}),
+        },
+      });
+      return {
+        status: "done",
+        project: projectDto(created),
+      };
+    },
     () => undefined,
   );
 

@@ -35,6 +35,7 @@ import { millicreditsToCredits, usdToMillicredits } from "./domain/money.js";
 import { appUrl, ownReturnUrl } from "./domain/return-urls.js";
 import type { StripeBillingGateway, StripeCustomers } from "./domain/stripe.js";
 import {
+  isSubscriptionCreateInvoice,
   resolvePaymentGrant,
   resolveStripeGrantOrigin,
   type StripeWebhookEventLike,
@@ -51,6 +52,11 @@ export interface BillingServiceDeps {
   stripeGateway: StripeBillingGateway | null;
   stripeCustomers: StripeCustomers;
   env: NodeJS.ProcessEnv;
+  onSubscriptionStarted?: (input: {
+    userId: string;
+    entryId: string | null;
+    stripeEventId?: string;
+  }) => void;
 }
 
 export type BillingDomainDeps = Omit<BillingServiceDeps, "usagePolicy">;
@@ -292,7 +298,16 @@ async function handleBillingWebhook(
         object: event.data.object,
       });
       if (!origin) break;
-      await deps.ledger.grant(resolvePaymentGrant(origin, planPrices));
+      const grant = resolvePaymentGrant(origin, planPrices);
+      await deps.ledger.grant(grant);
+      if (event.type === "invoice.paid" && isSubscriptionCreateInvoice(event.data.object)) {
+        const entryId = typeof grant.metadata?.entryId === "string" ? grant.metadata.entryId : null;
+        deps.onSubscriptionStarted?.({
+          userId: origin.userId,
+          entryId,
+          ...(event.id ? { stripeEventId: event.id } : {}),
+        });
+      }
       break;
     }
     case "charge.refunded":

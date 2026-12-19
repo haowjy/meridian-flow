@@ -2,6 +2,7 @@ import type { BillingPlanPriceBinding } from "./catalog.js";
 import type { CreditGrantInput, StripeGrantReference, SubscriptionEnd } from "./credit-ledger.js";
 
 export interface StripeWebhookEventLike {
+  id?: string;
   type: string;
   created?: number;
   data: { object: unknown };
@@ -37,6 +38,7 @@ type InvoiceLineLike = {
 
 type InvoiceLike = {
   id?: string;
+  billing_reason?: string | null;
   metadata?: MetadataLike;
   collection_method?: string | null;
   parent?: {
@@ -134,6 +136,10 @@ function invoice(value: unknown): InvoiceLike | null {
 export type StripePaymentOrigin =
   | { kind: "checkout-session"; object: unknown }
   | { kind: "invoice"; object: unknown };
+
+export function isSubscriptionCreateInvoice(object: unknown): boolean {
+  return invoice(object)?.billing_reason === "subscription_create";
+}
 
 export function resolveStripeGrantOrigin(origin: StripePaymentOrigin): StripeGrantOrigin | null {
   if (origin.kind === "checkout-session") {

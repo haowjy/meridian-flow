@@ -28,6 +28,7 @@ export const API_ROUTE_OWNERSHIP = [
   { owner: "server", path: "/api/documents", match: "family" },
   { owner: "server", path: "/api/debug", match: "family" },
   { owner: "server", path: "/api/diagnostics/failures", match: "exact" },
+  { owner: "server", path: "/api/m/e", match: "exact" },
   { owner: "server", path: "/api/object-store", match: "family" },
   { owner: "server", path: "/ws/loro", match: "exact" },
   { owner: "server", path: "/mcp", match: "exact" },

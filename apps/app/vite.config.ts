@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { lingui } from "@lingui/vite-plugin";
+import { sentryVitePlugin } from "@sentry/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
@@ -100,6 +101,8 @@ export default defineConfig(({ command, mode, isPreview }) => {
     }
   }
   const apiDevOrigin = readOptionalEnvString(process.env.MERIDIAN_API_ORIGIN);
+  const releaseId = resolveReleaseId({ dev: command === "serve" });
+  const sentryAuthToken = readOptionalEnvString(process.env.SENTRY_AUTH_TOKEN);
   if (command === "serve" && !isPreview && !process.env.VITEST && !apiDevOrigin) {
     throw new Error(
       "MERIDIAN_API_ORIGIN is not set. Start the app with `pnpm dev`, which sets it.",
@@ -171,6 +174,18 @@ export default defineConfig(({ command, mode, isPreview }) => {
               traceDeps: ["loro-crdt*"],
             }),
           ]),
+      ...(command === "build" && !process.env.VITEST && sentryAuthToken
+        ? [
+            sentryVitePlugin({
+              authToken: sentryAuthToken,
+              org: readOptionalEnvString(process.env.SENTRY_ORG),
+              project: readOptionalEnvString(process.env.SENTRY_PROJECT),
+              release: { name: releaseId },
+              sourcemaps: { delete: true },
+              telemetry: false,
+            }),
+          ]
+        : []),
     ],
     environments: {
       ssr: {
@@ -180,10 +195,11 @@ export default defineConfig(({ command, mode, isPreview }) => {
       },
     },
     define: {
-      __MERIDIAN_RELEASE__: JSON.stringify(resolveReleaseId({ dev: command === "serve" })),
+      __MERIDIAN_RELEASE__: JSON.stringify(releaseId),
     },
     envDir: repoRoot,
     build: {
+      sourcemap: command === "build" && sentryAuthToken ? "hidden" : false,
       rollupOptions: {
         output: {
           manualChunks(id) {
