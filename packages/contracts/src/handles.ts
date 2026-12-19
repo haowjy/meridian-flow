@@ -9,10 +9,9 @@ const HANDLE_PATTERN = /^([a-z])([1-9][0-9]*)$/;
 const MODEL_HANDLE_PATTERN = /^@?([a-z])0*([1-9][0-9]*)$/i;
 const ANY_CASE_HANDLE_PATTERN = /^([a-zA-Z])([1-9][0-9]*)$/;
 const LEADING_ZERO_PATTERN = /^[a-zA-Z]0[0-9]*$/;
-// `<space-slug>/<ref>` or twin `<space-slug>~<n>/<ref>` (n >= 2), forgiving leading `@`,
-// case, and leading zeros on the ref (`@Ashen-Vale/C014` → `ashen-vale/c14`).
-const OUTSIDE_CHAT_HANDLE_PATTERN =
-  /^@?([a-z0-9]+(?:-[a-z0-9]+)*)(~(?:[2-9][0-9]*|1[0-9]+))?\/([a-z])0*([1-9][0-9]*)$/i;
+// `<space-slug>/<ref>`, forgiving leading `@`, case, and leading zeros on the ref
+// (`@Ashen-Vale/C014` → `{ slug: "ashen-vale", ref: "c14" }`).
+const CHAT_HANDLE_PATTERN = /^@?([a-z0-9]+(?:-[a-z0-9]+)*)\/([a-z])0*([1-9][0-9]*)$/i;
 
 declare const workHandleBrand: unique symbol;
 
@@ -97,23 +96,28 @@ export function normalizeThreadRef(raw: string): string | null {
   return parsed.handle;
 }
 
-export function formatOutsideChatHandle(slug: string, ref: string, twin?: number): string {
-  return twin !== undefined && twin >= 2 ? `${slug}~${twin}/${ref}` : `${slug}/${ref}`;
+export interface ChatHandle {
+  slug: string;
+  ref: string;
+}
+
+export function formatChatHandle(handle: ChatHandle): string {
+  return `${handle.slug}/${handle.ref}`;
 }
 
 /**
- * Normalizes a model-typed outside chat handle (`@Ashen-Vale/C014` → `ashen-vale/c14`,
- * `@Ashen-Vale~2/C014` → `ashen-vale~2/c14`) as a whole string for lookup in `outside_handles`,
- * or null when it isn't one. Retired `a3f2:c14` / `chat-14` forms and UUIDs never normalize.
+ * Parses a model-typed cross-Space chat handle (`@Ashen-Vale/C014` → `{ slug: "ashen-vale",
+ * ref: "c14" }`), or null when it isn't one. Retired `a3f2:c14` / `chat-14` forms and UUIDs
+ * never parse.
  */
-export function normalizeOutsideChatHandle(raw: string): string | null {
-  const match = OUTSIDE_CHAT_HANDLE_PATTERN.exec(raw.trim());
-  if (!match?.[1] || !match[3] || !match[4]) return null;
+export function parseChatHandle(raw: string): ChatHandle | null {
+  const match = CHAT_HANDLE_PATTERN.exec(raw.trim());
+  if (!match?.[1] || !match[2] || !match[3]) return null;
   const slug = match[1].toLowerCase();
   if (isUuid(slug)) return null;
-  const ref = `${match[3].toLowerCase()}${match[4]}`;
+  const ref = `${match[2].toLowerCase()}${match[3]}`;
   if (!parseThreadRef(ref)) return null;
-  return `${slug}${match[2] ?? ""}/${ref}`;
+  return { slug, ref };
 }
 
 export type HandleToken =

@@ -91,30 +91,28 @@ let runner and connected-app surfaces project it through the shared `mcpToolList
   stays valid for the client. An unused chat has no turns and stays out of the sidebar.
 - **Per-session isolation:** `space(command: "open")` creates one primary connected-app chat
   (`threads.metadata = { mcpChangeLog: { clientLabel } }`; the key's stored name predates the
-  rename, `CONNECTED_APP_METADATA_KEY`), records its outside handle in `outside_handles`, and
-  returns `{ chat: "<space slug>/cN", space, agent, agents, workspace }`. `space list` shows each
+  rename, `CONNECTED_APP_METADATA_KEY`) and returns
+  `{ chat: "<space slug>/cN", space, agent, agents, workspace }`. `space list` shows each
   Space's `slug`, `name` and `role`; `space open`'s `space` takes a UUID, then a slug (current or
   redirecting old slug), then an exact name, among Spaces the caller may read. Every other Space
   tool requires `chat`.
-- **Slugs can be taken over; outside handles are recorded.** A Space's slug lives in `slugs`
+- **Slugs can be taken over; newest holder wins.** A Space's slug lives in `slugs`
   (`domains/projects` behind `SpaceSlugs`): renaming marks the old slug `current = false` (it
   redirects until another Space claims it), and deleting a Space clears `current` so its slug can
-  be taken. Permanence for an outside app comes from `outside_handles` (`domains/mcp` behind
-  `OutsideHandles`): every handle `space open` issues (`ashen-vale/c14`) is recorded against its
-  chat and never deleted or updated. If a takeover causes a new Space's chat to collide with a
-  recorded string, `space open` adds a twin mark (`ashen-vale~2/c14`, `~3`, …) so the old handle
-  keeps reaching the original chat. Resolution (`findChatByHandle`) normalizes the model-typed
-  handle (`normalizeOutsideChatHandle` in `@meridian/contracts/handles`: trims, forgives leading
-  `@`, case and leading zeros; retired `a3f2:c14` / `chat-14` forms and UUIDs never normalize),
-  looks up the whole string in `outside_handles` — never splitting into slug plus ref — and checks
-  that it is a connected-app chat this user opened and may still read (`findConnectedAppChat` +
-  `readableChatSql`: Space membership, Space not deleted, chat visible, not trashed). That keeps
-  MCP out of in-app chats, other users' chats and Spaces the caller lost; a chat restored from
-  Trash gets its handle back. A `mcp.chatRefArgs` argument also takes a recorded outside handle
-  (alongside bare refs): one for a chat in the caller's Space becomes its ref; one in another
-  readable Space answers "messages and history stay in one Space", and an unknown handle answers
-  "Thread not found", both without running the tool (after the Agent's tool limit is checked; the
-  inbox still drains). Cross-Space messaging would be a spawn-rules change.
+  be taken. `space open` returns `<current-slug>/c<ref>` without recording a separate handle table.
+  Resolution (`findChatByHandle`) parses the model-typed handle (`parseChatHandle` in
+  `@meridian/contracts/handles`: trims, forgives leading `@`, case and leading zeros; retired
+  `a3f2:c14` / `chat-14` forms and UUIDs never parse), resolves the slug to whichever Space holds it
+  now (current or redirecting old slug), looks up the ref in that Space, and checks that it is a
+  connected-app chat this user opened and may still read (`findConnectedAppChat` + `readableChatSql`:
+  Space membership, Space not deleted, chat visible, not trashed). After a takeover, an old ID
+  reaches the new holder's chat (accepted: the writer sees and can undo what lands). That keeps MCP
+  out of in-app chats, other users' chats and Spaces the caller lost; a chat restored from Trash
+  gets its handle back. A `mcp.chatRefArgs` argument also takes `<space-slug>/<ref>` (alongside bare
+  refs): one whose slug resolves to the caller's Space becomes its ref; one in another readable
+  Space answers "messages and history stay in one Space", and an unknown handle answers "Thread not
+  found", both without running the tool (after the Agent's tool limit is checked; the inbox still
+  drains). Cross-Space messaging would be a spawn-rules change.
   A connected-app chat stays out of chat listings until it has a turn
   (`visibleConnectedAppChatSql`: no active leaf), so read-only sessions leave no trace in the sidebar,
   and a chat that has only received messages shows once the first one is delivered.

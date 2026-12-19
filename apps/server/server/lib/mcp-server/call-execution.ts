@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { meridianErrorFromSystem } from "@meridian/contracts/errors";
-import { normalizeOutsideChatHandle } from "@meridian/contracts/handles";
+import { parseChatHandle } from "@meridian/contracts/handles";
 import type { ProjectId, TurnBlockId, TurnId, UserId } from "@meridian/contracts/runtime";
 import {
   CONNECTED_APP_METADATA_KEY,
@@ -9,9 +9,8 @@ import {
   type ToolContentPart,
 } from "@meridian/contracts/threads";
 import type { CallToolResult } from "@modelcontextprotocol/server";
-import type { OutsideHandles } from "../../domains/mcp/index.js";
 import type { EventSink } from "../../domains/observability/index.js";
-import type { ProjectRepository } from "../../domains/projects/index.js";
+import type { ProjectRepository, SpaceSlugs } from "../../domains/projects/index.js";
 import type { ProviderCredentialsService } from "../../domains/providers/index.js";
 import {
   adoptTurnPayer,
@@ -68,7 +67,7 @@ function resolveCallId(meta?: Record<string, unknown>): string {
 
 export interface McpCallExecutorDeps {
   projects: Pick<ProjectRepository, "findForMember">;
-  outsideHandles: Pick<OutsideHandles, "resolve">;
+  spaceSlugs: Pick<SpaceSlugs, "resolve">;
   threadRepos: Pick<ThreadRepositories, "threads" | "turns" | "executionReports" | "readSnapshot">;
   blocks: Pick<ThreadRepositories["blocks"], "listByIds">;
   documentEvidence: DocumentEvidence;
@@ -116,10 +115,10 @@ export function createMcpCallExecutor(deps: McpCallExecutorDeps) {
   }
 
   /**
-   * A chat-ref argument written as a recorded outside handle (`ashen-vale/c3`, `ashen-vale~2/c3`)
-   * resolves through `outside_handles` whole: one in the calling chat's Space becomes its ref; one
-   * in another readable Space answers without running the tool; an unknown one answers as an
-   * unknown ref. Bare refs pass through to the tool's own normalization.
+   * A chat-ref argument written across Spaces (`ashen-vale/c3`) becomes its ref when its slug
+   * resolves to the calling chat's Space. Any other Space answers without running the tool:
+   * messages and history stay in one Space, and an unknown or unreadable one answers as an
+   * unknown ref does. Bare refs pass through to the tool's own normalization.
    */
   async function withLocalChatRefs(
     registration: ToolRegistration,
@@ -129,24 +128,20 @@ export function createMcpCallExecutor(deps: McpCallExecutorDeps) {
     const next = { ...args };
     for (const key of registration.mcp?.chatRefArgs ?? []) {
       const value = next[key];
-      const handle = typeof value === "string" ? normalizeOutsideChatHandle(value) : null;
+      const handle = typeof value === "string" ? parseChatHandle(value) : null;
       if (!handle) continue;
-      const threadId = await deps.outsideHandles.resolve(handle);
-      const target =
-        threadId && (await deps.threadRepos.threads.findConnectedAppChat(caller.userId, threadId));
-      if (target && target.projectId === caller.thread.projectId && target.ref) {
-        next[key] = target.ref;
+      const projectId = await deps.spaceSlugs.resolve(handle.slug);
+      if (projectId === caller.thread.projectId) {
+        next[key] = handle.ref;
         continue;
       }
-      const space =
-        target && (await deps.projects.findForMember(target.projectId as ProjectId, caller.userId));
-      const error =
-        space && target?.ref
-          ? meridianErrorFromSystem(
-              "thread_in_other_space",
-              `${target.ref} is in ${space.name}; messages and history stay in one Space: open that Space and call from its chat.`,
-            )
-          : meridianErrorFromSystem("thread_not_found", "Thread not found");
+      const space = projectId && (await deps.projects.findForMember(projectId, caller.userId));
+      const error = space
+        ? meridianErrorFromSystem(
+            "thread_in_other_space",
+            `${handle.ref} is in ${space.name}; messages and history stay in one Space: open that Space and call from its chat.`,
+          )
+        : meridianErrorFromSystem("thread_not_found", "Thread not found");
       return { ok: false, result: errorResult(randomUUID(), error) };
     }
     return { ok: true, args: next };

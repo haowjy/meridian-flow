@@ -1,9 +1,3 @@
-CREATE TABLE "outside_handles" (
-	"handle" text PRIMARY KEY NOT NULL,
-	"thread_id" uuid NOT NULL,
-	"issued_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
 CREATE TABLE "slugs" (
 	"scope" text NOT NULL,
 	"slug" text COLLATE "C" NOT NULL,

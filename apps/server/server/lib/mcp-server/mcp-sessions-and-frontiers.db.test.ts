@@ -588,13 +588,13 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
 
     // Rename A away again, then let another Space take over A's old slug:
     // - the slug now resolves to the new holder;
-    // - A's recorded handle still reaches A's chat;
-    // - the new holder's c1 gets the `~2` twin handle so handles never collide.
+    // - the new holder's c1 gets `<slugA>/c1`, so A's old handle now reaches the new holder's c1;
+    // - A's chat is still reachable through A's current slug.
     await app.projectRepo.rename(spaceA.id as ProjectId, renamedTitle);
     const spaceTakeover = await app.projectRepo.create({ userId, title: titleA });
     expect(await app.spaceSlugs.issue(spaceTakeover.id as ProjectId)).toBe(slugA);
     const openTakeover = await chatIn(userId, slugA);
-    expect(openTakeover.chat).toBe(`${slugA}~2/c1`);
+    expect(openTakeover.chat).toBe(`${slugA}/c1`);
     expect(
       (
         await callMcpTool(app, userId, "write", {
@@ -607,23 +607,29 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
     expect((await callMcpTool(app, userId, "ls", { chat: openTakeover.chat })).text).toContain(
       "OnlyInTakeover",
     );
-    expect((await callMcpTool(app, userId, "ls", { chat: openA.chat })).text).toContain("OnlyInA");
-    expect((await callMcpTool(app, userId, "ls", { chat: openA.chat })).text).not.toContain(
+    expect((await callMcpTool(app, userId, "ls", { chat: openA.chat })).text).toContain(
       "OnlyInTakeover",
+    );
+    expect((await callMcpTool(app, userId, "ls", { chat: openA.chat })).text).not.toContain(
+      "OnlyInA",
+    );
+    const renamedHandleA = `${slugOf(renamedTitle)}/c1`;
+    expect((await callMcpTool(app, userId, "ls", { chat: renamedHandleA })).text).toContain(
+      "OnlyInA",
     );
     expect(
       (
         await callMcpTool(app, userId, "thread_history", {
           chat: openTakeover.chat,
-          ref: openA.chat,
+          ref: renamedHandleA,
         })
       ).first,
     ).toBe(
       `c1 is in ${renamedTitle}; messages and history stay in one Space: open that Space and call from its chat. (thread_in_other_space)`,
     );
 
-    // A deleted Space's slug can be taken by a new Space, while the deleted Space's recorded
-    // chat handle reaches nothing and the new holder's c1 gets the twin mark.
+    // A deleted Space's slug can be taken by a new Space: the deleted Space's handle reaches
+    // nothing (the new Space has no c2 yet) and the new holder's c1 gets `<slugB>/c1`.
     await app.projectRepo.softDelete(spaceB.id as ProjectId);
     expect((await callMcpTool(app, userId, "ls", { chat: openB.chat })).text).toBe(
       UNKNOWN_CHAT_ERROR,
@@ -636,7 +642,7 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
     expect((await callMcpTool(app, userId, "ls", { chat: openB.chat })).text).toBe(
       UNKNOWN_CHAT_ERROR,
     );
-    expect((await chatIn(userId, slugB)).chat).toBe(`${slugB}~2/c1`);
+    expect((await chatIn(userId, slugB)).chat).toBe(`${slugB}/c1`);
 
     // A slug another base holds is stepped past (`Tome 2` holds what the second `Tome` would take),
     // and concurrent issues on the same Spaces agree on one slug per Space.

@@ -370,7 +370,7 @@ export function createDrizzleThreadRepository(
         .where(and(eq(schema.threads.ref, ref), readableChatSql({ thread: "threads", ...reader })));
       return row ? mapThread(row) : null;
     },
-    async findConnectedAppChat(userId, threadId) {
+    async findConnectedAppChat(userId, projectId, ref) {
       const [row] = await currentDrizzleDb(db)
         .select({
           ...threadColumns,
@@ -380,14 +380,10 @@ export function createDrizzleThreadRepository(
         .leftJoin(schema.threadWorks, primaryThreadWorksJoin())
         .where(
           and(
-            eq(schema.threads.id, threadId),
+            eq(schema.threads.ref, ref),
             eq(schema.threads.createdByUserId, userId),
             sql`${schema.threads.metadata} ? 'mcpChangeLog'`,
-            readableChatSql({
-              thread: "threads",
-              projectId: sql`${schema.threads.projectId}`,
-              userId,
-            }),
+            readableChatSql({ thread: "threads", projectId, userId }),
           ),
         );
       return row ? mapThread(row) : null;
