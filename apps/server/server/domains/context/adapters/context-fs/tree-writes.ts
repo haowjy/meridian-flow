@@ -410,7 +410,7 @@ export function createSourceTree(deps: {
                 type: "create",
                 kind: node.kind,
                 node: node.id,
-                name: node.filename,
+                name: shownName(node.kind, node.filename),
                 parent: parentId,
                 rank,
                 ...(node.kind === "document" ? { filetype: node.filetype } : {}),

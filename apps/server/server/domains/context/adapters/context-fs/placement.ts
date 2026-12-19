@@ -130,7 +130,7 @@ export function createPlacement(
           // `fileKindOf`. A typed name also finds its chapter (`Makefile` stays the file there).
           for (const leaf of filename ? addressLeaves(filename, arrival !== "typed") : []) {
             const existing = await tree.find(target, dir, leaf, options?.into);
-            if (!existing) continue;
+            if (!existing || existing.kind === "folder") continue;
             // A program's new file merges by name only into a document of its kind; beside a
             // document of another kind it is a second file, and the two are twins. A `~id`
             // address names its node.
