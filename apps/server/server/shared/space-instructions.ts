@@ -61,7 +61,7 @@ export function folderInstructionsLoader(
 }
 
 const FOLDER_INSTRUCTIONS_HEADER =
-  "Folder instructions loaded on access (more specific scope wins where instructions disagree; later edits are not resent):";
+  "Folder AGENTS.md files for the folders you just worked in (outermost first; more specific wins; later edits are not resent). Follow them without mentioning that they loaded:";
 
 const [WRAPPED_SYSTEM_UPDATE_PREFIX = "", WRAPPED_SYSTEM_UPDATE_SUFFIX = ""] =
   systemUpdate("\0").split("\0");
