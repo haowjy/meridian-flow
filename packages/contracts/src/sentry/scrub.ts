@@ -57,6 +57,7 @@ type SentryUserLike = {
 
 export type SentryScrubbableEvent = {
   message?: string;
+  transaction?: string;
   logentry?: unknown;
   exception?: {
     values?: SentryExceptionValueLike[];
@@ -68,15 +69,51 @@ export type SentryScrubbableEvent = {
   breadcrumbs?: SentryBreadcrumbLike[];
 };
 
+const UUID_SEGMENT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ROUTE_WORD_SEGMENT = /^[a-z][a-z0-9_-]{0,31}$/;
+const ADDRESS_ROOTS = new Set(["spaces", "p"]);
+
+/**
+ * Reduces a path to its route shape. Page addresses carry the writer's document paths after the
+ * Space id, and invite and signed-upload routes carry secret tokens, so only ids and short
+ * lowercase route words survive.
+ */
+function redactPath(pathname: string): string {
+  const out: string[] = [];
+  const segments = pathname.split("/");
+  for (let i = 0; i < segments.length; i++) {
+    const segment = segments[i] as string;
+    if (i > 0 && ADDRESS_ROOTS.has(segments[i - 1] as string) && UUID_SEGMENT.test(segment)) {
+      out.push(segment);
+      if (i + 1 < segments.length) out.push(":path");
+      break;
+    }
+    out.push(
+      segment === "" || UUID_SEGMENT.test(segment) || ROUTE_WORD_SEGMENT.test(segment)
+        ? segment
+        : ":param",
+    );
+  }
+  return out.join("/");
+}
+
 function stripUrlToPathname(value: unknown): string | undefined {
   if (typeof value !== "string" || value.length === 0) return undefined;
   try {
     const parsed = new URL(value, "http://placeholder.invalid");
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return undefined;
-    return parsed.pathname;
+    return redactPath(parsed.pathname);
   } catch {
     return undefined;
   }
+}
+
+function scrubTransaction(transaction: string): string | undefined {
+  const space = transaction.indexOf(" ");
+  const method = space > 0 ? transaction.slice(0, space) : "";
+  const path = stripUrlToPathname(space > 0 ? transaction.slice(space + 1) : transaction);
+  if (path === undefined) return undefined;
+  return method ? `${method} ${path}` : path;
 }
 
 function scrubBreadcrumb(breadcrumb: SentryBreadcrumbLike): SentryBreadcrumbLike {
@@ -164,6 +201,12 @@ export function scrubSentryEvent<T extends SentryScrubbableEvent>(event: T): T {
   delete next.message;
   delete next.logentry;
   delete next.extra;
+
+  if (typeof next.transaction === "string") {
+    const transaction = scrubTransaction(next.transaction);
+    if (transaction) next.transaction = transaction;
+    else delete next.transaction;
+  }
 
   if (next.exception?.values && Array.isArray(next.exception.values)) {
     next.exception = {

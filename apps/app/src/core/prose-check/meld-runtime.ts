@@ -51,7 +51,7 @@ function classifyMeldFailureReason(message: string): MeldFailureReason {
   if (/timeout|timed out/i.test(message)) return "timeout";
   if (/out of memory|\boom\b|allocation failed|memory/i.test(message)) return "oom";
   if (/worker error|dip worker|terminated|dead/i.test(message)) return "worker_dead";
-  if (/kernel|shader|wgsl|onnx|session|ep/i.test(message)) return "kernel";
+  if (/kernel|shader|wgsl|onnx|session|\bep\b/i.test(message)) return "kernel";
   return "unknown";
 }
 

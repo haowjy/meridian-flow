@@ -188,7 +188,7 @@ cleanly without failing startup or builds.
 | `FLOW_POSTHOG_HOST` | server (runtime) | PostHog ingest host (defaults to `https://us.i.posthog.com`) |
 | `FLOW_SENTRY_DSN` | server (runtime) | Sentry DSN for API server crash reporting (unexpected route failures, startup failures, uncaught exceptions/rejections) |
 | `VITE_SENTRY_DSN` | app (build time) | Sentry DSN baked into the browser bundle for client crash reporting; independent of the product telemetry opt-out |
-| `SENTRY_AUTH_TOKEN` | app (build time) | Enables `@sentry/vite-plugin` during `apps/app` production builds to upload hidden source maps and omit `.map` files from the built output |
+| `SENTRY_AUTH_TOKEN` | app (build time) | Makes `apps/app` production builds emit hidden source maps, upload them with `@sentry/vite-plugin` and delete the `.map` files from the built output; without it the build emits no source maps |
 | `SENTRY_ORG` | app (build time) | Sentry organization slug for source map upload |
 | `SENTRY_PROJECT` | app (build time) | Sentry project slug for source map upload |
 

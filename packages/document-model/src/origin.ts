@@ -17,12 +17,13 @@ export type ParagraphOriginEvent =
   | { kind: "ai_create"; model?: string }
   | { kind: "ai_edit"; model?: string };
 
-const MAX_ORIGIN_MODEL_LENGTH = 128;
+// Any client can write the origin map and the model rides along in product telemetry, so only a
+// model-id shape survives: never free text.
+const ORIGIN_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}$/;
 
 function sanitizeModel(model: string | undefined): string | undefined {
-  if (!model) return undefined;
-  const trimmed = model.trim();
-  return trimmed.length > 0 ? trimmed.slice(0, MAX_ORIGIN_MODEL_LENGTH) : undefined;
+  const trimmed = model?.trim();
+  return trimmed && ORIGIN_MODEL.test(trimmed) ? trimmed : undefined;
 }
 
 export function parseParagraphOrigin(raw: string | undefined): ParsedParagraphOrigin {

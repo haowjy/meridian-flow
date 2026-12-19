@@ -1268,6 +1268,7 @@ export async function createProductionApp(input: {
         distinctId: event.userId,
         event: "ai_generation_completed",
         properties: {
+          threadKind: event.threadKind,
           outcome: event.outcome,
           model: event.model,
           provider: event.provider,

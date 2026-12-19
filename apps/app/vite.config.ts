@@ -199,7 +199,7 @@ export default defineConfig(({ command, mode, isPreview }) => {
     },
     envDir: repoRoot,
     build: {
-      sourcemap: command === "build" ? "hidden" : false,
+      sourcemap: command === "build" && sentryAuthToken ? "hidden" : false,
       rollupOptions: {
         output: {
           manualChunks(id) {
