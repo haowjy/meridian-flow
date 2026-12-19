@@ -45,7 +45,6 @@ export type ContextWorkDraft = Pick<
 export interface SpaceInstructionEntry {
   address: string;
   content: string;
-  hash: string;
 }
 
 export function workspaceFingerprintFor(input: {
@@ -54,7 +53,6 @@ export function workspaceFingerprintFor(input: {
   workDrafts?: readonly ContextWorkDraft[];
   work: Pick<Work, "handle" | "name" | "goal" | "status" | "archivedAt">;
   attachedSpaces: readonly { alias: string; mode: "read" | "edit" }[];
-  instructions?: readonly Pick<SpaceInstructionEntry, "address" | "hash">[];
 }): string {
   const payload = {
     workId: input.workId,
@@ -72,11 +70,6 @@ export function workspaceFingerprintFor(input: {
     attachedSpaces: [...input.attachedSpaces]
       .map(({ alias, mode }) => ({ alias, mode }))
       .sort((a, b) => a.alias.localeCompare(b.alias)),
-    ...(input.instructions?.length
-      ? {
-          instructions: input.instructions.map(({ address, hash }) => ({ address, hash })),
-        }
-      : {}),
   };
   return hashWorkspaceState(payload);
 }
@@ -137,7 +130,7 @@ export function renderWorkspaceText(input: {
   chatRef?: string;
   attachedSpaces?: readonly { alias: string; mode: "read" | "edit" }[];
   connections?: readonly string[];
-  instructions?: readonly Pick<SpaceInstructionEntry, "address" | "content">[];
+  instructions?: readonly SpaceInstructionEntry[];
 }): string {
   const workScratch = input.current.handle
     ? dirAddress(
@@ -199,7 +192,7 @@ export function renderWorkspaceText(input: {
     ? `Connections: ${input.connections.join(", ")} (use mcp_describe with a connection name to list its tools)`
     : undefined;
   const instructionsSection = [
-    "Instructions: these are the writer's standing instructions (`~/spaces/me/AGENTS.md`, then this Space's `AGENTS.md`; the later file wins where they disagree). Only the latest workspace update's Instructions apply: an instruction missing from it no longer holds.\n" +
+    "Instructions: these are the writer's standing instructions (`~/spaces/me/AGENTS.md`, then this Space's `AGENTS.md`; the later file wins where they disagree), as they stood when this section was sent. Later edits to these files are not resent: an edit you make yourself holds from the moment you make it.\n" +
       'When the writer states a lasting preference ("from now on", "always", "never"), record it with an ordinary edit (add it without rewriting earlier text, create the file if missing, say so in one line): general style or habits (voice, words to avoid, how to talk to them) in `~/spaces/me/AGENTS.md` (if attached); Space specifics (characters, setting, conventions) in `AGENTS.md`. Skip one-off requests or guesses.',
     ...(input.instructions?.length
       ? input.instructions.map(({ address, content }) => `## ${address}\n${content}`)
@@ -237,9 +230,14 @@ export function createWorkContextReader(deps: {
     return { thread, work, current: { projectId: thread.projectId, execution } };
   }
 
+  async function loadAttachedSpaces(thread: { projectId: ProjectId; userId: UserId }) {
+    return (
+      (await deps.listSpaceMounts?.({ spaceId: thread.projectId, userId: thread.userId })) ?? []
+    );
+  }
+
   async function loadSpaces(thread: { projectId: ProjectId; userId: UserId }) {
-    const attachedSpaces =
-      (await deps.listSpaceMounts?.({ spaceId: thread.projectId, userId: thread.userId })) ?? [];
+    const attachedSpaces = await loadAttachedSpaces(thread);
     const instructions = await deps.readInstructions?.({
       spaceId: thread.projectId,
       personalSpaceId: attachedSpaces.find(({ alias }) => alias === PERSONAL_SPACE_ALIAS)
@@ -251,8 +249,8 @@ export function createWorkContextReader(deps: {
   return {
     async readBinding(threadId, workBinding) {
       const { thread, work, current } = await loadThreadAndWork(threadId, workBinding);
-      const [{ attachedSpaces, instructions }, workDrafts] = await Promise.all([
-        loadSpaces(thread),
+      const [attachedSpaces, workDrafts] = await Promise.all([
+        loadAttachedSpaces(thread),
         work.isNoWork ? undefined : deps.listDrafts(work.id),
       ]);
       const matchedDraft = current.execution.draftId
@@ -268,7 +266,6 @@ export function createWorkContextReader(deps: {
           work,
           workDrafts,
           attachedSpaces,
-          instructions,
         }),
       };
     },

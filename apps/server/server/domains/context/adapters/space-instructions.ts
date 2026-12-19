@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { estimateTokens, READ_TOKEN_LIMIT } from "@meridian/agent-edit";
 import { PERSONAL_SPACE_ALIAS } from "@meridian/contracts/address";
 import type { DocumentId, ProjectId } from "@meridian/contracts/runtime";
@@ -12,7 +11,6 @@ const AGENTS_MD_PATH = "AGENTS.md";
 export interface LoadedSpaceInstruction {
   address: string;
   content: string;
-  hash: string;
 }
 
 type TruncationInfo = {
@@ -62,8 +60,7 @@ function formatEntry(
     const limit = READ_TOKEN_LIMIT.toLocaleString("en-US");
     content = `${body}\n\n[Showing ${shown} of ${total} (~${limit}-token limit). Read on with read(${address}, in: [${truncation.next}, ${truncation.end}]).]`;
   }
-  const hash = createHash("sha256").update(content).digest("hex");
-  return { address, content, hash };
+  return { address, content };
 }
 
 export function createSpaceInstructionsReader(deps: {

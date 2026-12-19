@@ -100,12 +100,14 @@ one Agent on every provider. Instead, the rendered workspace block
 (`renderWorkspaceText`) carries the active write-target and archived-Work rules
 inline, plus the `Instructions` section in every chat (opening with the
 standing-instructions guidance, followed by any loaded `AGENTS.md` files or
-where to create one; only loaded file addresses and hashes enter the
-fingerprint, not the fixed guidance) and is appended as a hidden `<system_update>` turn whenever the active
+where to create one; `AGENTS.md` text stays out of the fingerprint, so an edit
+or a new file is not resent mid-chat: resending would leave the old and new copies
+side by side in the transcript, and models followed the old one. The files reach a
+chat when it starts, after compaction, or with an update sent for another reason) and is appended as a hidden `<system_update>` turn whenever the active
 branch has not been shown one since its last compaction (its first turn, a
 subagent's or fork's first turn, the first turn after compaction, or a branch
 edited before the last shown block) or the workspace fingerprint (Work binding
-and metadata, draft labels, write target, attached Spaces, and instruction file hashes) differs from the last
+and metadata, draft labels, write target, and attached Spaces) differs from the last
 block shown on that path. That is the only trigger: Work edits, rebinds and
 write-target changes enqueue nothing for it. The fingerprint is pinned per turn
 at run start, so a change made during a run shows on the next reply.
