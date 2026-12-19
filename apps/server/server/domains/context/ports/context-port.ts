@@ -302,6 +302,12 @@ export interface ContextPort {
 
   readTree<T>(area: string, input: TreeReadInput<T>): Promise<Result<T, ContextError>>;
 
+  /**
+   * Every file in the Space or source holding `area`, in one read: each at the view its path
+   * reads (a Work's draft, or Live), comment sidecars left out.
+   */
+  listFiles(area: string): Promise<Result<FileRef[], ContextError>>;
+
   list(uri?: string, options?: ContextListOptions): Promise<Result<ContextListing, ContextError>>;
 
   grep(query: GrepQuery): Promise<Result<GrepResult, ContextError>>;

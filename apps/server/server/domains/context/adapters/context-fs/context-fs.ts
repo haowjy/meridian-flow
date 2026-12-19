@@ -1,10 +1,11 @@
 import {
   hiddenEntry,
+  isReservedCommentPath,
   mountMode,
   searchableProsePath,
   visibleMountedPath,
 } from "@meridian/contracts/address";
-import { agentsLocationOf } from "@meridian/contracts/agents";
+import { AGENTS_ROOT, agentsLocationOf } from "@meridian/contracts/agents";
 import {
   canonicalLeaf,
   classifyFiletype,
@@ -54,7 +55,11 @@ import type {
 import { schemeCapabilities } from "../../ports/context-adapter.js";
 import type { ContextCommandTransaction } from "../../ports/context-command-transaction.js";
 import type { ContextCopyAdapter } from "../../ports/context-copy.js";
-import type { ContextDocument, ContextDocumentStore } from "../../ports/context-document-store.js";
+import type {
+  ContextDocument,
+  ContextDocumentStore,
+  ContextFolder,
+} from "../../ports/context-document-store.js";
 import type {
   ContextListOptions,
   ContextOverwriteOptions,
@@ -394,20 +399,41 @@ export class ContextFS implements ContextSchemeAdapter {
     return Ok(entries);
   }
 
+  /**
+   * Every file in this source, each from the view its path reads (a Work's draft, or Live for
+   * the agents root), in one read per view. Comment sidecars are left out.
+   */
+  async listFiles(): Promise<Result<AdapterFileRef[], AdapterFault>> {
+    const keyOf = (view: TreeView) => (view.kind === "live" ? "live" : view.draftId);
+    const views = new Map(
+      ["", AGENTS_ROOT].map((path) => {
+        const view = this.readTreeView(path);
+        return [keyOf(view), view] as const;
+      }),
+    );
+    const refs: AdapterFileRef[] = [];
+    for (const [key, view] of views) {
+      const { folders, documents } = await this.store.listTree(view);
+      const folderPath = folderPathsOf(folders);
+      for (const document of documents) {
+        const folder = folderPath(document.folderId);
+        if (folder === null) continue;
+        const path = joinPath(folder, document.segment);
+        if (isReservedCommentPath(path)) continue;
+        if (this.mountedMode && !visibleMountedPath(path)) continue;
+        if (keyOf(this.readTreeView(path)) !== key) continue;
+        const ref = fileRefOf(document, path);
+        if (!ref.ok) return ref;
+        refs.push(ref.value);
+      }
+    }
+    return Ok(refs);
+  }
+
   async grep(query: GrepQuery): Promise<Result<AdapterGrepResult, AdapterFault>> {
     const prefix = query.path?.replace(/\/+$/, "") ?? "";
     const { folders, documents } = await this.store.listTree(this.readTreeView());
-    const folderPaths = new Map<string | null, string | null>([[null, ""]]);
-    const byId = new Map(folders.map((folder) => [folder.id, folder]));
-    const folderPath = (id: string | null): string | null => {
-      const known = folderPaths.get(id);
-      if (known !== undefined) return known;
-      const folder = byId.get(id as string);
-      const parent = folder ? folderPath(folder.parentId) : null;
-      const path = folder && parent !== null ? joinPath(parent, folder.segment) : null;
-      folderPaths.set(id, path);
-      return path;
-    };
+    const folderPath = folderPathsOf(folders);
     const filetypeById = new Map(documents.map((doc) => [doc.id, doc.filetype]));
     const inScope = documents
       .flatMap((document) => {
@@ -580,4 +606,20 @@ export class ContextFS implements ContextSchemeAdapter {
       await this.writes.read(shown.kind === "live" ? LIVE : viewOfDraft(shown.draftId), input.read),
     );
   }
+}
+
+/** Each folder's source-relative path by id (`null` is the root); null when its chain is broken. */
+function folderPathsOf(folders: readonly ContextFolder[]): (id: string | null) => string | null {
+  const paths = new Map<string | null, string | null>([[null, ""]]);
+  const byId = new Map(folders.map((folder) => [folder.id, folder]));
+  const folderPath = (id: string | null): string | null => {
+    const known = paths.get(id);
+    if (known !== undefined) return known;
+    const folder = byId.get(id as string);
+    const parent = folder ? folderPath(folder.parentId) : null;
+    const path = folder && parent !== null ? joinPath(parent, folder.segment) : null;
+    paths.set(id, path);
+    return path;
+  };
+  return folderPath;
 }

@@ -50,10 +50,6 @@ export async function runSandboxBash(
       const pulled = await taskManager.withChatSyncLock(chatId, () =>
         pullSpaceIntoSandbox(deps, call, ctx, activeLease, chatId, bases),
       );
-      if (pulled) {
-        await activeLease.release();
-        return toolError({ message: pulled.unread });
-      }
 
       // 2. Run via SandboxTaskManager (takes ownership of releasing lease).
       leaseOwnedByTaskManager = true;
@@ -66,9 +62,14 @@ export async function runSandboxBash(
         command: input.command,
         execCommand: `cd ${shellQuote(activeLease.cwd)} && ${input.command}`,
         lease: activeLease,
-        syncOut: (signal) => {
+        syncOut: async (signal) => {
           commandRan = true;
-          return pushSandboxToSpace(deps, call, ctx, activeLease, chatId, bases, signal);
+          const pushed = pulled.push
+            ? await pushSandboxToSpace(deps, call, ctx, activeLease, chatId, bases, signal)
+            : { files: [] };
+          if (!pulled.notice) return pushed;
+          const stderrAppend = [pushed.stderrAppend, pulled.notice].filter(Boolean).join("\n");
+          return { ...pushed, stderrAppend };
         },
         ...(input.background !== undefined ? { background: input.background } : {}),
         ...(input.monitor !== undefined ? { monitor: input.monitor } : {}),
