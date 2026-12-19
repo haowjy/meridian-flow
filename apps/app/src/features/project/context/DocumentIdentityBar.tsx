@@ -39,6 +39,7 @@ import {
 } from "@/features/editor/document-state-slot";
 import { escapeCssIdent } from "@/lib/css-selector";
 import { projectAddressHref } from "../routing/project-address";
+import { useSpaceKeys } from "../routing/space-keys";
 import { mountLabel } from "./context-schemes";
 import { ChooseHomeChip, DeviceOnlyChip } from "./IdentityChips";
 import { IdentityPlacementField } from "./IdentityPlacementField";
@@ -201,6 +202,7 @@ function MountedSpaceChip({
   documentId: string | null;
 }) {
   const spaceName = mountLabel(mounted.alias, () => mounted) ?? mounted.name;
+  const keys = useSpaceKeys();
   const liveTree = useProjectTreeView(mounted.targetSpaceId, "space", {
     enabled: documentId !== null,
     version: LIVE_VERSION,
@@ -216,10 +218,13 @@ function MountedSpaceChip({
       </Chip>
     );
   }
-  const href = projectAddressHref({
-    projectId: mounted.targetSpaceId,
-    destination: { kind: "document", scheme: "space", path: livePath },
-  });
+  const href = projectAddressHref(
+    {
+      projectId: mounted.targetSpaceId,
+      destination: { kind: "document", scheme: "space", path: livePath },
+    },
+    keys,
+  );
   return (
     <Tooltip>
       <TooltipTrigger asChild>

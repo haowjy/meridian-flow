@@ -18,7 +18,8 @@ import {
   writeTargetSwitchMetadata,
 } from "../../../threads/index.js";
 import { turnGraph } from "../../../threads/ports/turn-graph.js";
-import { contentForBlockInput } from "../block-helpers.js";
+import type { SpawnTranscript } from "../../spawn/spawn-transcript.js";
+import { contentForBlockInput, localBlockFromEvent } from "../block-helpers.js";
 import { createLocalTurn, currentTurnKind, reservationTurn } from "../controls/local-turn.js";
 import { createThreadControls } from "../controls/thread-controls.js";
 import { LOOP_RUNNER } from "../controls/thread-setup.js";
@@ -38,7 +39,7 @@ import { preparationFailureError } from "../lifecycle/preparation-failure.js";
 import { FLOW_CREDITS_ROUTE, readTurnPayer, withTurnPayer } from "../lifecycle/runner-selection.js";
 import { persistAndAppendEvents, persistAndAppendTurnStartEvents } from "../persistence.js";
 import type { InboxMessage, InboxWaker, Lease, MessageDraft, RunClaim } from "../ports.js";
-import { drainInbox, planMessageTurns } from "../prompt/inbox-context.js";
+import { clientDeliveryText, drainInbox, planMessageTurns } from "../prompt/inbox-context.js";
 import { hasReferenceEvidence } from "../prompt/reference-context.js";
 import type { WorkContextReader } from "../prompt/work-context.js";
 import {
@@ -70,16 +71,7 @@ export function createRuntimeDelivery(
   deps: ExecutionSettlementDeps & {
     backgroundTasks: DetachedWorkTracker;
     handBacks?: HandBackStore;
-    runClaim: Pick<
-      RunClaim,
-      | "hold"
-      | "release"
-      | "abandon"
-      | "withExclusiveThread"
-      | "cancelExecution"
-      | "holder"
-      | "wakeRefusal"
-    >;
+    runClaim: Pick<RunClaim, "release" | "abandon" | "withExclusiveExternalTurn" | "wakeRefusal">;
     workContext: WorkContextReader;
     notices: NoticePort;
     inboxWaker: InboxWaker;
@@ -805,33 +797,6 @@ export function createRuntimeDelivery(
       : undefined,
   });
 
-  const EXTERNAL_CLAIM_WAIT_MS = 30_000;
-
-  async function acquireRunClaim(threadId: ThreadId, signal?: AbortSignal) {
-    const deadline = Date.now() + EXTERNAL_CLAIM_WAIT_MS;
-    let delayMs = 25;
-    for (;;) {
-      signal?.throwIfAborted();
-      const claim = await deps.runClaim.hold(threadId);
-      if (claim) return claim;
-      if (Date.now() >= deadline) {
-        throw new Error(`Timed out waiting for thread run claim: ${threadId}`);
-      }
-      await new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(() => {
-          signal?.removeEventListener("abort", onAbort);
-          resolve();
-        }, delayMs);
-        const onAbort = () => {
-          clearTimeout(timer);
-          reject(signal?.reason ?? new DOMException("The operation was aborted", "AbortError"));
-        };
-        signal?.addEventListener("abort", onAbort, { once: true });
-      });
-      delayMs = Math.min(delayMs * 2, 100);
-    }
-  }
-
   async function findLatestAssistantTurn(leaf: TurnId | null): Promise<Turn | null> {
     const graph = turnGraph(deps.repos.turns);
     const seen = new Set<string>();
@@ -848,9 +813,10 @@ export function createRuntimeDelivery(
     input: RunExternalTurnInput<TResult>,
   ): Promise<{ turn: Turn; result: TResult; toolResultBlockId: TurnBlockId }> {
     const { threadId } = input;
-    const claim = await acquireRunClaim(threadId, input.signal);
-    try {
-      const { thread, createdTurn, dividerTurn } = await threadLock.withThreadLock(
+    input.signal?.throwIfAborted();
+    const turnId = crypto.randomUUID() as TurnId;
+    const outcome = await deps.runClaim.withExclusiveExternalTurn(turnId, async () => {
+      const { thread, createdTurn, toolUseBlock } = await threadLock.withThreadLock(
         threadId,
         async () => {
           const liveThread = await deps.repos.threads.findById(threadId);
@@ -896,6 +862,7 @@ export function createRuntimeDelivery(
             prevTurn = createdDivider;
           }
           const pendingTurn = createLocalTurn({
+            id: turnId,
             threadId,
             position: nextTurnPosition(prevTurn),
             prevTurnId: prevTurn?.id ?? null,
@@ -907,10 +874,10 @@ export function createRuntimeDelivery(
             status: "pending",
             metadata: input.metadata ?? null,
           });
+          // No createdAt: the row takes database time, which the wake fence compares against.
           const inserted = await deps.repos.turns.create({
             id: pendingTurn.id,
             threadId: pendingTurn.threadId,
-            createdAt: pendingTurn.createdAt,
             prevTurnId: pendingTurn.prevTurnId,
             role: pendingTurn.role,
             origin: pendingTurn.origin,
@@ -920,16 +887,51 @@ export function createRuntimeDelivery(
             status: pendingTurn.status,
             metadata: pendingTurn.metadata,
           });
-          return { thread: liveThread, createdTurn: inserted, dividerTurn: createdDivider };
+          const toolUse = contentForBlockInput({
+            turnId: inserted.id,
+            responseId: null,
+            blockType: "tool_use",
+            sequence: 0,
+            content: {
+              toolCallId: input.toolCall.id,
+              toolName: input.toolCall.name,
+              input: input.toolCall.arguments as JsonValue,
+            },
+            status: "complete",
+          });
+          await persistAndAppendEvents(deps, threadId, async () => ({
+            result: undefined,
+            events: [
+              ...(createdDivider ? [{ type: "turn.created" as const, turn: createdDivider }] : []),
+              { type: "turn.created", turn: { ...inserted, blocks: [] } },
+              { type: "block.upserted", block: toolUse },
+            ],
+          }));
+          return {
+            thread: liveThread,
+            createdTurn: inserted,
+            toolUseBlock: localBlockFromEvent(toolUse),
+          };
         },
       );
+
+      // The chat lock, not the run claim, is what serializes card writes against the report
+      // publisher and lineage cancellation, as storeUnderLease does for a Flow run.
+      const transcript: SpawnTranscript = {
+        persistence: deps,
+        threadId,
+        turnId: createdTurn.id,
+        blockSeqRef: { value: 1 },
+        allBlocks: [toolUseBlock],
+        store: (persist) => threadLock.withThreadLock(threadId, persist),
+      };
 
       let toolResult: TResult | undefined;
       let toolResultBlockId: TurnBlockId | undefined;
       let executionError: unknown;
       let hasError = false;
       try {
-        toolResult = await input.execute({ thread, turn: createdTurn });
+        toolResult = await input.execute({ thread, turn: createdTurn, transcript });
       } catch (error) {
         hasError = true;
         executionError = error;
@@ -948,56 +950,47 @@ export function createRuntimeDelivery(
           error: errorMessage,
           completedAt,
         };
-        const toolUseBlock = contentForBlockInput({
-          turnId: createdTurn.id,
-          responseId: null,
-          blockType: "tool_use",
-          sequence: 0,
-          content: {
-            toolCallId: input.toolCall.id,
-            toolName: input.toolCall.name,
-            input: input.toolCall.arguments as JsonValue,
-          },
-          status: "complete",
-        });
-        const toolResultBlock = toolResult
-          ? contentForBlockInput({
-              ...(toolResult.blockId ? { id: toolResult.blockId } : {}),
-              turnId: createdTurn.id,
-              responseId: null,
-              blockType: "tool_result",
-              sequence: 1,
-              content: {
-                toolCallId: input.toolCall.id,
-                content: toolResult.content,
-                ...(toolResult.result !== undefined ? { result: toolResult.result } : {}),
-                ...(toolResult.isError !== undefined ? { isError: toolResult.isError } : {}),
-                ...(toolResult.metadata ? { metadata: toolResult.metadata } : {}),
-              },
-              status: "complete",
-            })
-          : null;
-        toolResultBlockId = toolResultBlock?.id as TurnBlockId | undefined;
-        const events: OrchestratorEvent[] = [
-          ...(dividerTurn ? [{ type: "turn.created" as const, turn: dividerTurn }] : []),
-          { type: "turn.created", turn: { ...createdTurn, blocks: [] } },
-          { type: "block.upserted", block: toolUseBlock },
-          ...(toolResultBlock ? [{ type: "block.upserted" as const, block: toolResultBlock }] : []),
-          hasError
-            ? {
-                type: "turn.error",
-                turn: completedTurn,
-                error: meridianErrorFromSystem(
-                  "execution_error",
-                  errorMessage ?? "External tool execution failed",
-                ),
-              }
-            : { type: "turn.completed", turn: completedTurn },
-        ];
-        await persistAndAppendEvents(deps, threadId, async () => {
-          await deps.repos.threads.updateCost(threadId, "0", 1);
-          return { result: completedTurn, events };
-        });
+        await transcript.store(() =>
+          persistAndAppendEvents(deps, threadId, async () => {
+            const toolResultBlock = toolResult
+              ? contentForBlockInput({
+                  ...(toolResult.blockId ? { id: toolResult.blockId } : {}),
+                  turnId: createdTurn.id,
+                  responseId: null,
+                  blockType: "tool_result",
+                  sequence: transcript.blockSeqRef.value++,
+                  content: {
+                    toolCallId: input.toolCall.id,
+                    content: toolResult.content,
+                    ...(toolResult.result !== undefined ? { result: toolResult.result } : {}),
+                    ...(toolResult.isError !== undefined ? { isError: toolResult.isError } : {}),
+                    ...(toolResult.metadata ? { metadata: toolResult.metadata } : {}),
+                  },
+                  status: "complete",
+                })
+              : null;
+            toolResultBlockId = toolResultBlock?.id as TurnBlockId | undefined;
+            await deps.repos.threads.updateCost(threadId, "0", 1);
+            return {
+              result: completedTurn,
+              events: [
+                ...(toolResultBlock
+                  ? [{ type: "block.upserted" as const, block: toolResultBlock }]
+                  : []),
+                hasError
+                  ? {
+                      type: "turn.error" as const,
+                      turn: completedTurn,
+                      error: meridianErrorFromSystem(
+                        "execution_error",
+                        errorMessage ?? "External tool execution failed",
+                      ),
+                    }
+                  : { type: "turn.completed" as const, turn: completedTurn },
+              ],
+            };
+          }),
+        );
       }
 
       if (hasError) throw executionError;
@@ -1006,9 +999,44 @@ export function createRuntimeDelivery(
         result: toolResult as TResult,
         toolResultBlockId: toolResultBlockId as TurnBlockId,
       };
-    } finally {
-      await claim.release();
+    });
+    if (outcome === null) {
+      throw new Error(`External turn claim already held: ${turnId}`);
     }
+    return outcome;
+  }
+
+  async function deliverToClient(threadId: ThreadId): Promise<string | null> {
+    return threadLock.withThreadLock(threadId, async () => {
+      const [{ eligible, offPathIds }, notices, thread] = await Promise.all([
+        eligiblePending(threadId),
+        deps.notices.peek(threadId),
+        deps.repos.threads.findById(threadId),
+      ]);
+      if (!thread) throw new Error(`Thread not found: ${threadId}`);
+      await ack(threadId, offPathIds, null);
+      // drainInbox acknowledges its whole batch; a control row would be retired without a turn.
+      const batch = eligible.filter((message) => message.intent !== "control");
+      if (batch.length === 0 && notices.length === 0) return null;
+      const leaf = thread.activeLeafTurnId as TurnId | null;
+      const drain = await drainInbox({
+        persistence: deps,
+        batch,
+        notices,
+        threadId,
+        knownTurnIds: new Set(),
+        expectedLeafTurnId: leaf,
+      });
+      if (drain.events.length > 0) {
+        await persistAndAppendTurnStartEvents(deps, threadId, leaf, leaf, async () => ({
+          result: undefined,
+          events: drain.events,
+        }));
+      }
+      await ack(threadId, drain.ackIds, null);
+      await deps.notices.consume(notices.map(({ id }) => id));
+      return clientDeliveryText(batch, notices) || null;
+    });
   }
 
   return {
@@ -1117,6 +1145,7 @@ export function createRuntimeDelivery(
       ),
     advanceBoundary,
     runExternalTurn,
+    deliverToClient,
     ackWithResponse: settlement.ackWithResponse,
     storeUnderLease: settlement.storeUnderLease,
     close: async (input: CloseBoundaryInput) => {

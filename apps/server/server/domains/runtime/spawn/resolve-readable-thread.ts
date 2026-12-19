@@ -1,5 +1,5 @@
 import { type MeridianError, meridianErrorFromSystem } from "@meridian/contracts/errors";
-import { parseThreadRef, type Thread } from "@meridian/contracts/threads";
+import { normalizeThreadRef, type Thread } from "@meridian/contracts/threads";
 import type { ThreadRepository, TurnRepository } from "../../threads/index.js";
 import { type TURN_GRAPH, turnGraph } from "../../threads/ports/turn-graph.js";
 
@@ -18,8 +18,11 @@ export async function resolveReadableThread(input: {
   ref?: string;
   threads: Pick<ThreadRepository, "findReadableByRef">;
 }): Promise<ReadableThreadOutcome> {
-  const ref = input.ref === undefined || input.ref === "current" ? input.caller.ref : input.ref;
-  if (!ref || !parseThreadRef(ref)) return threadReadError("thread_not_found", "Thread not found");
+  const ref =
+    input.ref === undefined || input.ref === "current"
+      ? input.caller.ref
+      : normalizeThreadRef(input.ref);
+  if (!ref) return threadReadError("thread_not_found", "Thread not found");
   const target = await input.threads.findReadableByRef(
     { projectId: input.caller.projectId, userId: input.caller.userId },
     ref,

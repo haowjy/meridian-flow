@@ -24,6 +24,13 @@ import type {
 const SPAWN_DESCRIPTION =
   "Run a subagent in its own thread. Other tools use its ID (`p2`). Omit `agent` for a general subagent with your model, tools and permissions, not your instructions. A child that stops says what it was missing.";
 
+// The MCP chat's own model is the client's; "your model" in SPAWN_DESCRIPTION would mislead it.
+const MCP_SPAWN_DESCRIPTION =
+  "Run a Flow subagent in its own Flow chat. Other tools use its ID (`p2`). Omit `agent` for a general subagent on your default Flow model with Flow's tools; name a saved Agent to run that Agent. It runs on Flow and is paid like an in-app subagent (your own provider key where you set one in Flow, else Flow credits). Returns at once: the report arrives with a later Flow tool result in this chat, and thread_report reads it any time. A child that stops says what it was missing.";
+
+const MCP_THREAD_MESSAGE_APPEND =
+  "Queues the message and returns at once. A reply arrives with a later Flow tool result only if the other chat sends one; your own subagents report back when they finish.";
+
 const { "disallowed-tools": _authoringToolList, ...invocationPatchShape } =
   invocationPatchSchema.shape;
 
@@ -118,12 +125,11 @@ const ThreadMessageInputSchema = z
       .enum(["foreground", "background"])
       .default("background")
       .describe(
-        "background (default) queues it and returns; foreground waits for a subagent in your subtree and returns its report.",
+        "background (default) queues it and returns; foreground waits for one of your subagents and returns its report. To any other chat, foreground is sent in the background.",
       ),
   })
   .strict();
 export type ThreadMessageArgs = z.output<typeof ThreadMessageInputSchema>;
-export type ThreadMessageMode = ThreadMessageArgs["mode"];
 
 const ThreadReportInputSchema = z
   .object({
@@ -142,6 +148,7 @@ export function createSpawnToolRegistrations(): ToolRegistration[] {
         description: "Read a subagent's latest finished report. Does not wait for a running one.",
         inputSchema: modelToolSchema(ThreadReportInputSchema),
       },
+      mcp: { offered: true, readOnly: true, chatRefArgs: ["ref"] },
       input: ThreadReportInputSchema,
       execution: {
         type: "server",
@@ -164,6 +171,14 @@ export function createSpawnToolRegistrations(): ToolRegistration[] {
         description: SPAWN_DESCRIPTION,
         inputSchema: modelToolSchema(SpawnInputSchema),
       },
+      // An MCP call can't hold a foreground child: it would outlast client timeouts. The report
+      // comes back through the chat's inbox instead.
+      mcp: {
+        offered: true,
+        description: { replace: MCP_SPAWN_DESCRIPTION },
+        connectedAppFixedArgs: { mode: "background" },
+        chatRefArgs: ["from"],
+      },
       input: SpawnInputSchema,
       execution: {
         type: "server",
@@ -183,6 +198,12 @@ export function createSpawnToolRegistrations(): ToolRegistration[] {
         name: "thread_message",
         description: THREAD_MESSAGE_DESCRIPTION,
         inputSchema: modelToolSchema(ThreadMessageInputSchema),
+      },
+      mcp: {
+        offered: true,
+        description: { append: MCP_THREAD_MESSAGE_APPEND },
+        connectedAppFixedArgs: { mode: "background" },
+        chatRefArgs: ["ref"],
       },
       input: ThreadMessageInputSchema,
       execution: {

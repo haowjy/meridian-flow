@@ -129,15 +129,20 @@ export function resolveDevMcpClient(clientInfoName?: string | null): {
   };
 }
 
-function extractInitializeClientNameFromPayload(payload: unknown): string | null {
+// 2025 clients name themselves only on `initialize`; 2026-07-28 clients carry clientInfo in every
+// request's `_meta` and never send `initialize`.
+function extractClientNameFromPayload(payload: unknown): string | null {
   const items = Array.isArray(payload) ? payload : [payload];
   for (const item of items) {
     if (!item || typeof item !== "object") continue;
-    const record = item as Record<string, unknown>;
-    if (record.method !== "initialize") continue;
-    const params = record.params;
+    const params = (item as Record<string, unknown>).params;
     if (!params || typeof params !== "object") continue;
-    const clientInfo = (params as Record<string, unknown>).clientInfo;
+    const record = params as Record<string, unknown>;
+    const meta = record._meta as Record<string, unknown> | undefined;
+    const clientInfo =
+      (item as Record<string, unknown>).method === "initialize"
+        ? record.clientInfo
+        : meta?.["io.modelcontextprotocol/clientInfo"];
     if (!clientInfo || typeof clientInfo !== "object") continue;
     const name = (clientInfo as Record<string, unknown>).name;
     if (typeof name === "string") {
@@ -148,7 +153,7 @@ function extractInitializeClientNameFromPayload(payload: unknown): string | null
   return null;
 }
 
-export async function extractMcpInitializeClientName(request: Request): Promise<string | null> {
+export async function extractMcpClientName(request: Request): Promise<string | null> {
   if (request.method !== "POST") return null;
   const contentType = request.headers.get("content-type")?.toLowerCase() ?? "";
   if (!contentType.includes("application/json")) return null;
@@ -158,7 +163,7 @@ export async function extractMcpInitializeClientName(request: Request): Promise<
   }
   try {
     const payload: unknown = await request.clone().json();
-    return extractInitializeClientNameFromPayload(payload);
+    return extractClientNameFromPayload(payload);
   } catch {
     return null;
   }

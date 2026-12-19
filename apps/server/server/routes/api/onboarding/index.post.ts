@@ -51,11 +51,17 @@ export default defineEventHandler(async (event) => {
         answers: parsed.data.answers,
         idea: parsed.data.idea,
       });
+      const slug = await app.spaceSlugs.issue(completed.project.id);
+      app.telemetrySink.capture({
+        distinctId: userId,
+        event: "space_created",
+        properties: completed.template ? { template: completed.template } : {},
+      });
       return {
         status: "done",
         result: {
           projectId: completed.project.id,
-          project: projectDto(completed.project),
+          project: projectDto({ ...completed.project, slug }),
           template: completed.template,
           onboardedAt: completed.onboardedAt,
         },

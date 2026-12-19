@@ -33,8 +33,22 @@
     {
       "idx": 4,
       "version": "7",
-      "when": 1797641305977,
-      "tag": "0004_users-onboarded-at",
+      "when": 1797648681961,
+      "tag": "0004_mcp_event_subscriptions",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797656126784,
+      "tag": "0005_slugs",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797660819009,
+      "tag": "0006_users-onboarded-at",
       "breakpoints": true
     }
   ]

@@ -24,10 +24,11 @@ export type ExecutionSettlementDeps = PersistenceDeps & {
   toolRegistry?: Pick<ToolRegistry, "getRegistration">;
   publishFinalizedReports(reports: readonly SavedExecutionReport[]): Promise<void>;
   recoverCommands: Parameters<typeof finalizeExecution>[0]["recoverCommands"];
+  onGenerationCompleted?: Parameters<typeof finalizeExecution>[0]["onGenerationCompleted"];
   publishStatus?(threadId: ThreadId): Promise<void>;
   inbox: DeliveryStore;
   leaseStore: DeliveryLeaseStore;
-  runClaim: Pick<RunClaim, "release" | "abandon">;
+  runClaim: Pick<RunClaim, "release" | "abandon" | "withExclusiveExternalTurn">;
   threadLock: ThreadLock;
   schedulePostCommit(task: () => Promise<void>): void;
 };
@@ -152,7 +153,12 @@ export function createExecutionSettlement(deps: ExecutionSettlementDeps) {
 
   const repairOrphans = (threadId: ThreadId, scope: "sweep" | "claimed") =>
     finalizeOrphanedTurns(
-      { ...deps, retireOrphanedReply, clearOrphanedTurn: clearOrphanedReceipt },
+      {
+        ...deps,
+        retireOrphanedReply,
+        clearOrphanedTurn: clearOrphanedReceipt,
+        withExclusiveExternalTurn: deps.runClaim.withExclusiveExternalTurn,
+      },
       { threadId, scope },
     );
 

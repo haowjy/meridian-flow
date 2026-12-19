@@ -1,5 +1,6 @@
 export { ensurePersonalSpace } from "../../shared/personal-space.js";
 export { createDrizzleSpaceSharing } from "./adapters/drizzle-space-sharing.js";
+export { createDrizzleSpaceSlugs } from "./adapters/drizzle-space-slugs.js";
 export { createDrizzleProjectWorkAuthorityResolver } from "./adapters/drizzle-work-authority.js";
 export { createDrizzleWorkPurger } from "./adapters/drizzle-work-purge.js";
 export { createDrizzleProjectRepository } from "./adapters/project-repository/drizzle.js";
@@ -39,6 +40,7 @@ export type {
   ListProjectsOptions,
   ProjectRepository,
 } from "./ports/project-repository.js";
+export type { ResolvedSpaceSlug, SluggedSpace, SpaceSlugs } from "./ports/space-slugs.js";
 export {
   AccountLinkConflictError,
   type EnsureUserInput,

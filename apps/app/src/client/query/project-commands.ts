@@ -83,6 +83,7 @@ export function pendingProject(
     title,
     isPersonal: false,
     description: null,
+    slug: null,
     settings: {},
     lastActivityAt: now,
     createdAt: now,

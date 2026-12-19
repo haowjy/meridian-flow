@@ -6,7 +6,12 @@ import {
   threadSnapshotSchema,
 } from "@meridian/contracts/protocol";
 import type { SendNowRequest } from "@meridian/contracts/threads";
-import { postSendNow, sendNowRequest, waitingWriterMessages } from "@meridian/thread-client";
+import {
+  chatRunnerOf,
+  postSendNow,
+  sendNowRequest,
+  waitingWriterMessages,
+} from "@meridian/thread-client";
 import { usageError } from "../../core/cli-error";
 import {
   type CommandSpec,
@@ -86,9 +91,11 @@ export const threadQueueHandBackCommand: CommandSpec = {
         const snapshot = await session.request("GET", apiThreadSnapshotPath(threadId), undefined, {
           decode: jsonResponse(threadSnapshotSchema),
         });
-        requested = waitingWriterMessages(viewOfSnapshot(snapshot), snapshot.asks).map(
-          (item) => item.id,
-        );
+        requested = waitingWriterMessages(
+          viewOfSnapshot(snapshot),
+          snapshot.asks,
+          chatRunnerOf(snapshot.thread.metadata),
+        ).map((item) => item.id);
         if (requested.length === 0) {
           const nothing = terminalResult(
             "thread.queue.hand-back",

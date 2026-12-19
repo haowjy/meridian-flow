@@ -199,15 +199,16 @@ export type JournalEventType =
   | "file.written";
 
 export type {
-  McpChangeLogMetadata,
+  ConnectedAppMetadata,
   Thread,
   ThreadOverrides,
   ThreadVisibility,
 } from "./thread.js";
 export {
-  isClientRunChat,
+  CONNECTED_APP_METADATA_KEY,
+  isConnectedAppChat,
   NO_OVERRIDES,
-  readMcpChangeLog,
+  readConnectedApp,
   threadOverridesSchema,
   threadSchema,
   threadVisibilitySchema,
@@ -254,7 +255,7 @@ export interface PromptBake {
   createdAt: string;
 }
 
-export { formatThreadRef, parseThreadRef } from "../handles.js";
+export { formatThreadRef, normalizeThreadRef, parseThreadRef } from "../handles.js";
 export { blockContentRecord } from "./block-content-record.js";
 export { blockPlainText } from "./block-plain-text.js";
 export type {

@@ -41,6 +41,7 @@ const KEYS: readonly SettingKey[] = [
   "language",
   "theme",
   "statsForNerds",
+  "telemetryEnabled",
   "composerSetup",
   "favoriteAgents",
   "favoriteModels",

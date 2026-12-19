@@ -23,17 +23,39 @@ commits; the sweep recovers enqueues a dead process didn't wake.
 
 ## Who runs a chat
 
-A chat is **client-run** when an outside client drives its turns (an MCP
-change log: `isClientRunChat`, SQL `clientRunChatSql`) and **Flow-run**
-otherwise; a fork drops the change-log metadata and is Flow-run. Every
+A chat is a **connected-app chat** when an outside connected app drives its turns over `/mcp`
+(`isConnectedAppChat`, SQL `connectedAppChatSql`) and **Flow-run**
+otherwise; a fork drops the connected-app metadata and is Flow-run. Every
 incoming item lands in the chat's inbox whoever sent it; only the wake
 differs. Every wake goes through the `InboxWaker`, which starts a Flow run
-only on a Flow-run chat. The wake sweep and the credit unblock skip
-client-run chats, and run preparation refuses one as "nothing pending", so a
-Retry or any other start path never runs Flow's model on a change log. Add a
-wake path through the waker, never a receiver check in a sender. Nothing
-delivers a client-run chat's inbox to its client yet: those rows stay
-pending, and its chat state doesn't count them as Working.
+only on a Flow-run chat; on a connected-app chat it calls the `ClientWaker`, which rings the app
+over MCP Events when it is subscribed
+([MCP Events](../../../lib/mcp-server/.context/CONTEXT.md#mcp-events-waking-a-connected-app)). The wake sweep and the credit unblock skip
+connected-app chats, and run preparation refuses one as "nothing pending", so a
+Retry or any other start path never runs Flow's model on a connected-app chat. Add a
+wake path through the waker, never a receiver check in a sender. A
+connected-app chat's rows stay pending, not Working, until its client's next
+tool call: `deliverToClient` drains them under the chat lock with the same
+`drainInbox` a run uses, so they become the same turns as in-app, acks them
+and consumes notices. It takes only the chat lock; a mutating call runs it
+after `runExternalTurn` settles its turn. It leaves `control` rows
+alone, since `drainInbox` acks its whole batch and nothing produces a control
+on a connected-app chat. A connected-app chat can also send: its MCP call's
+external turn is the parent turn for spawn and message
+([Connected-app chats as spawn parents](../../../lib/mcp-server/.context/CONTEXT.md#connected-app-chats-as-spawn-parents)), and a child's report to it
+waits in its inbox like any other item.
+
+## Run claim
+
+Every event for a chat lands in its inbox and every wake goes through `InboxWaker`.
+The run claim is the atomic answer to "is someone already working on this chat?", so
+overlapping wakes yield one run that drains everything: a wake that finds it held
+returns, and the running reply picks up new items at its next step. Nobody waits on
+it and nothing fails on it. It is a database session lock paired with an expiring
+lease row because Flow can run more than one server process (deploy overlap, later
+scale-out) and a crashed server must not hold a chat forever. Stop, the wake fence,
+and the stale-run sweep read it. Connected-app chats never take it because Flow never
+runs on them.
 
 ## Run state
 

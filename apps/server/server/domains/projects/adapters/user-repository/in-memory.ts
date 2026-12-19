@@ -66,7 +66,12 @@ export function createInMemoryUserRepository(): UserRepository {
         updatedAt: timestamp,
       };
       rowsByExternalId.set(input.externalId, row);
-      return { id: row.id, writingPackGivenAt: null, onboardedAt: row.onboardedAt };
+      return {
+        id: row.id,
+        writingPackGivenAt: null,
+        onboardedAt: row.onboardedAt,
+        created: !existing,
+      };
     },
   };
 }

@@ -130,6 +130,7 @@ describe("system prompt KV-cache stability", () => {
   // explicitly certified as static or session-lifetime immutable. Dynamic or mid-session state
   // belongs in appended <system_update> turns, tool results, or loaded skills.
   const CERTIFIED_STATIC_SYSTEM_PROMPT_FIELDS = {
+    surface: true,
     basePrompt: true,
     appendPrompt: true,
     availableSkills: true,
@@ -138,6 +139,7 @@ describe("system prompt KV-cache stability", () => {
     deferredTools: true,
     subagentGuidance: true,
     permissionGuidance: true,
+    connectedAppAgent: true,
   } as const satisfies Record<
     keyof import("./composed-system-prompt.js").AssembleComposedSystemPromptInput,
     true
@@ -146,6 +148,7 @@ describe("system prompt KV-cache stability", () => {
   it("keeps assembleComposedSystemPrompt byte-deterministic for certified static inputs", async () => {
     const { assembleComposedSystemPrompt } = await import("./composed-system-prompt.js");
     const input: import("./composed-system-prompt.js").AssembleComposedSystemPromptInput = {
+      surface: "inApp",
       basePrompt: "You are a writing assistant.",
       appendPrompt: "Stay in voice.",
       availableSkills: [{ slug: "outline", name: "Outline", description: "Plan chapters." }],
@@ -163,6 +166,7 @@ describe("system prompt KV-cache stability", () => {
       ],
       subagentGuidance: "Delegate research.",
       permissionGuidance: "Edit drafts freely.",
+      connectedAppAgent: { name: "Muse", withheldTools: ["edit"], missingTools: ["ask_user"] },
     };
     expect(Object.keys(input).sort()).toEqual(
       Object.keys(CERTIFIED_STATIC_SYSTEM_PROMPT_FIELDS).sort(),

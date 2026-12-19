@@ -41,24 +41,18 @@ function repo(threads: Thread[]) {
   };
 }
 
-async function authorize(input: {
-  caller: Thread;
-  targetRef: string;
-  mode: "foreground" | "background";
-  threads: Thread[];
-}) {
+async function authorize(input: { caller: Thread; targetRef: string; threads: Thread[] }) {
   const { authorizeThreadMessage } = await import("./authorize-thread-message.js");
   return authorizeThreadMessage({
     callerThread: input.caller,
     targetRef: input.targetRef,
-    mode: input.mode,
     threads: repo(input.threads) as never,
   });
 }
 
 describe("authorizeThreadMessage", () => {
   it.each([false, true])(
-    "admits a direct handoff background message (reverse=%s), not a foreground wait",
+    "admits a direct handoff message outside the subtree (reverse=%s)",
     async (reverse) => {
       const source = thread({ id: CALLER, ref: "c1", kind: "primary" });
       const handoff = {
@@ -66,142 +60,73 @@ describe("authorizeThreadMessage", () => {
         originType: "handoff",
         originTurnId: "cutoff",
       } as Thread;
-      const callerThread = reverse ? source : handoff;
-      const targetRef = reverse ? "c2" : "c1";
-      const input = {
-        callerThread,
-        targetRef,
-        threads: repo([source, handoff]),
-      };
-      const { authorizeThreadMessage } = await import("./authorize-thread-message.js");
-      expect(await authorizeThreadMessage({ ...input, mode: "background" })).toMatchObject({
-        ok: true,
+      const outcome = await authorize({
+        caller: reverse ? source : handoff,
+        targetRef: reverse ? "c2" : "c1",
+        threads: [source, handoff],
       });
-      expect(await authorizeThreadMessage({ ...input, mode: "foreground" })).toMatchObject({
-        ok: false,
-        error: { code: "thread_message_not_authorized" },
-      });
+      expect(outcome).toMatchObject({ ok: true, inSubtree: false });
     },
   );
 
-  it("allows background to a lineage sibling and foreground to a descendant", async () => {
+  it("marks a descendant in the subtree and a lineage sibling outside it", async () => {
     const caller = thread({ id: CALLER, rootThreadId: CALLER, kind: "primary", ref: "c1" });
     const sibling = thread({ id: SIBLING, rootThreadId: CALLER, ref: "p1" });
     const child = thread({ id: CHILD, parentThreadId: CALLER, rootThreadId: CALLER, ref: "p2" });
+    const threads = [caller, sibling, child];
 
-    const background = await authorize({
-      caller,
-      targetRef: "p1",
-      mode: "background",
-      threads: [caller, sibling, child],
+    expect(await authorize({ caller, targetRef: "p1", threads })).toMatchObject({
+      ok: true,
+      target: { id: SIBLING },
+      inSubtree: false,
     });
-    expect(background).toMatchObject({ ok: true, target: { id: SIBLING } });
-
-    const foreground = await authorize({
-      caller,
-      targetRef: "p2",
-      mode: "foreground",
-      threads: [caller, sibling, child],
+    expect(await authorize({ caller, targetRef: "p2", threads })).toMatchObject({
+      ok: true,
+      target: { id: CHILD },
+      inSubtree: true,
     });
-    expect(foreground).toMatchObject({ ok: true, target: { id: CHILD } });
   });
 
-  it("allows background to a different lineage in the same project", async () => {
+  it("admits a different lineage in the same project", async () => {
     const caller = thread({ id: CALLER, rootThreadId: CALLER, kind: "primary", ref: "c1" });
     const stranger = thread({ id: STRANGER, rootThreadId: STRANGER, ref: "p9" });
-
-    const outcome = await authorize({
-      caller,
-      targetRef: "p9",
-      mode: "background",
-      threads: [caller, stranger],
-    });
-    expect(outcome).toMatchObject({ ok: true, target: { id: STRANGER } });
+    expect(await authorize({ caller, targetRef: "p9", threads: [caller, stranger] })).toMatchObject(
+      { ok: true, target: { id: STRANGER }, inSubtree: false },
+    );
   });
 
-  it("rejects foreground to an ancestor (no wait cycle)", async () => {
+  it("keeps an ancestor outside the subtree (no wait cycle)", async () => {
     const caller = thread({ id: CALLER, parentThreadId: SIBLING, rootThreadId: SIBLING });
-    const ancestor = thread({
-      id: SIBLING,
-      rootThreadId: SIBLING,
-      kind: "primary",
-      ref: "c1",
+    const ancestor = thread({ id: SIBLING, rootThreadId: SIBLING, kind: "primary", ref: "c1" });
+    expect(await authorize({ caller, targetRef: "c1", threads: [ancestor] })).toMatchObject({
+      ok: true,
+      inSubtree: false,
     });
-
-    const outcome = await authorize({
-      caller,
-      targetRef: "c1",
-      mode: "foreground",
-      threads: [ancestor],
-    });
-    expect(outcome.ok).toBe(false);
-    if (outcome.ok) return;
-    expect(outcome.error.code).toBe("thread_message_not_authorized");
   });
 
-  it("allows background thread_message between a fork and its source", async () => {
+  it("keeps a fork and its source outside each other's subtree", async () => {
     const source = thread({ id: CALLER, rootThreadId: CALLER, kind: "primary", ref: "c1" });
     const fork = thread({ id: SIBLING, rootThreadId: CALLER, kind: "primary", ref: "c2" });
-
-    const fromSource = await authorize({
-      caller: source,
-      targetRef: "c2",
-      mode: "background",
-      threads: [source, fork],
+    const threads = [source, fork];
+    expect(await authorize({ caller: source, targetRef: "c2", threads })).toMatchObject({
+      ok: true,
+      target: { id: SIBLING },
+      inSubtree: false,
     });
-    expect(fromSource).toMatchObject({ ok: true, target: { id: SIBLING } });
-
-    const fromFork = await authorize({
-      caller: fork,
-      targetRef: "c1",
-      mode: "background",
-      threads: [source, fork],
+    expect(await authorize({ caller: fork, targetRef: "c1", threads })).toMatchObject({
+      ok: true,
+      target: { id: CALLER },
+      inSubtree: false,
     });
-    expect(fromFork).toMatchObject({ ok: true, target: { id: CALLER } });
-  });
-
-  it("rejects foreground thread_message between a fork and its source: siblings grant no subtree authority", async () => {
-    const source = thread({ id: CALLER, rootThreadId: CALLER, kind: "primary", ref: "c1" });
-    const fork = thread({ id: SIBLING, rootThreadId: CALLER, kind: "primary", ref: "c2" });
-
-    const fromSource = await authorize({
-      caller: source,
-      targetRef: "c2",
-      mode: "foreground",
-      threads: [source, fork],
-    });
-    expect(fromSource.ok).toBe(false);
-    if (fromSource.ok) return;
-    expect(fromSource.error.code).toBe("thread_message_not_authorized");
-
-    const fromFork = await authorize({
-      caller: fork,
-      targetRef: "c1",
-      mode: "foreground",
-      threads: [source, fork],
-    });
-    expect(fromFork.ok).toBe(false);
-    if (fromFork.ok) return;
-    expect(fromFork.error.code).toBe("thread_message_not_authorized");
   });
 
   it("returns not-found for a malformed or unknown ref", async () => {
     const caller = thread({ id: CALLER, rootThreadId: CALLER, kind: "primary" });
-    const malformed = await authorize({
-      caller,
-      targetRef: "nope",
-      mode: "background",
-      threads: [caller],
-    });
+    const malformed = await authorize({ caller, targetRef: "nope", threads: [caller] });
     expect(malformed.ok).toBe(false);
     if (!malformed.ok) expect(malformed.error.code).toBe("thread_message_target_not_found");
 
-    const unknown = await authorize({
-      caller,
-      targetRef: "p4",
-      mode: "background",
-      threads: [caller],
-    });
+    const unknown = await authorize({ caller, targetRef: "p4", threads: [caller] });
     expect(unknown.ok).toBe(false);
     if (!unknown.ok) expect(unknown.error.code).toBe("thread_message_target_not_found");
   });

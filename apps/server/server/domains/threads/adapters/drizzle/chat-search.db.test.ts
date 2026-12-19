@@ -240,9 +240,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const listing = "listing" in result ? result.listing : "";
       const refOf = async (name: string) =>
         (await repos.threads.findByIdIncludingDeleted(chats.get(name)?.id as ThreadId))?.ref ?? "";
-      expect(listing).toContain(`${await refOf("shared")}  Keeper notes`);
+      expect(listing).toContain(`${await refOf("shared")} "Keeper notes"`);
       expect(listing).toContain('"The lighthouse keeper trims the wick."');
-      expect(listing).not.toContain(`${await refOf("memberPrivate")}  `);
+      expect(listing).not.toContain(`${await refOf("memberPrivate")} `);
       for (const [name, readable] of [
         ["shared", true],
         ["memberPrivate", false],

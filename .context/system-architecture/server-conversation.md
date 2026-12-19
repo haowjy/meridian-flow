@@ -10,7 +10,7 @@ flowchart LR
   packages["packages<br/><small>which Agent and skills a chat uses</small>"]:::domain
   browser["browser<br/><small>the writer's tab</small>"]:::context
   web["Web and search services<br/><small>public pages and search results</small>"]:::external
-  agents["outside agents<br/><small>claude or codex, hosted or local</small>"]:::external
+  agents["outside agents<br/><small>connected apps and runners</small>"]:::external
   models["models<br/><small>the AI providers</small>"]:::context
   postgres["postgres<br/><small>the one database</small>"]:::context
   documents["documents<br/><small>the writer's documents</small>"]:::context
@@ -32,7 +32,7 @@ flowchart LR
   runtime -->|"stores addresses by chat root"| postgres
   runtime -->|"reads uploads and signs links"| files
   browser -->|"inspects and imports"| packages
-  agents -->|"call Flow's tools over MCP, one turn per token"| runtime
+  agents -->|"call Flow's tools over MCP"| runtime
   packages -.->|"AgentLevelFiles port"| documents
   packages -->|"stores baselines and revisions"| postgres
   packages -->|"stores public package trees"| files
@@ -117,8 +117,13 @@ The web tools call fetch and search through the shared runtime package.
 
 ## agents
 
-Agents Flow doesn't run itself, calling Flow's tools through the project's MCP endpoint
-with a bearer token for one chat turn.
+Agents Flow doesn't run itself, calling Flow's tools through `/mcp` with one of three
+credentials. A **connected app** (Claude.ai, ChatGPT, Cursor, Claude Code as a client) holds an
+OAuth grant until the writer disconnects it and names a chat by its handle; each call rechecks the
+grant and that the writer can still read that chat. An **Events subscription** wakes a connected
+app and is long-lived, so it rechecks the grant and the chat before every send and stops when
+either is gone. A **runner turn token** (`fmcp1`) runs one turn of a Flow-owned chat and dies with
+the turn.
 
 - Kind: external
 - Paths: `apps/server/server/lib/mcp-server`

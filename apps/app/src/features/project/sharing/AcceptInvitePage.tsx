@@ -22,8 +22,8 @@ export function AcceptInvitePage({ token }: { token: string }) {
     void acceptInvite.mutateAsync(token).then(
       ({ spaceId }) => {
         void navigate({
-          to: "/spaces/$projectId/$",
-          params: { projectId: spaceId, _splat: "chats" },
+          to: "/spaces/$space/$",
+          params: { space: spaceId, _splat: "chats" },
           replace: true,
         });
       },

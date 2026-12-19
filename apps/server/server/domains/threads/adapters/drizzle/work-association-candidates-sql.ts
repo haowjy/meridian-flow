@@ -1,6 +1,6 @@
 import { type SQL, sql } from "drizzle-orm";
 import { chatVisibleToSql } from "../../../../shared/space-visibility.js";
-import { visibleMcpChangeLogSql } from "./visible-conversation-sql.js";
+import { visibleConnectedAppChatSql } from "./visible-conversation-sql.js";
 
 export function workAssociationCandidatesSql(input: {
   projectId: string;
@@ -27,7 +27,7 @@ export function workAssociationCandidatesSql(input: {
             })}`
       }
       AND t.kind = 'primary' AND t.deleted_at IS NULL
-      AND ${visibleMcpChangeLogSql()}
+      AND ${visibleConnectedAppChatSql()}
       AND (${input.afterSortAt}::text IS NULL OR
         (${input.sortColumn}, t.id) < (${input.afterSortAt}::timestamptz, ${input.afterThreadId}::uuid))
     ORDER BY ${input.sortColumn} DESC, t.id DESC

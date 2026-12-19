@@ -3,6 +3,7 @@ import {
   GENERIC_SUBAGENT_SLUG,
   projectToolPolicy,
   type ResolvedAgentConfiguration,
+  type ToolPolicy,
 } from "@meridian/contracts/agents";
 import type { McpConnectionGrant } from "@meridian/contracts/mcp";
 import type { PromptBakeAgent, Thread } from "@meridian/contracts/threads";
@@ -25,6 +26,7 @@ export interface AgentThreadTurnContext {
   gatewayParams: Pick<GenerateRequest, "model" | "reasoning">;
   tools: Tool[];
   deferredTools: Tool[];
+  toolPolicy: ToolPolicy;
   agentBody: string;
   appendPrompt: string | undefined;
   subagentGuidance: string | undefined;
@@ -108,6 +110,7 @@ export async function resolveAgentThreadTurnContext(
     }),
     tools,
     deferredTools,
+    toolPolicy: held,
     connectionGrant,
     agentBody,
     appendPrompt: binding.invocationOverlay?.appendSystemPrompt,

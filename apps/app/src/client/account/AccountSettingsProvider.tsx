@@ -1,9 +1,10 @@
 import type { AccountSettings } from "@meridian/contracts/protocol";
-import { createContext, useContext, useLayoutEffect, useState } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useState } from "react";
+import { emitAppSessionStartedOnce, setTelemetryConfig } from "@/core/telemetry/telemetry-client";
 import { changeLocale, readLocaleSignals, resolveLocale } from "@/lib/i18n";
 import { changeStatsForNerds } from "@/lib/stats-for-nerds";
 import { changeUiTheme } from "@/lib/ui-theme";
-import { useAccountEpochSignal } from "./account-context";
+import { useAccountEpochSignal, useRequestAccount } from "./account-context";
 import { useAccountSettings } from "./useAccountSettings";
 
 const AccountSettingsContext = createContext<ReturnType<typeof useAccountSettings> | null>(null);
@@ -46,15 +47,27 @@ function AccountSettingsOwner({
   children: React.ReactNode;
 }) {
   const settings = useAccountSettings(serverValue, serverReadGeneration);
+  const requestAccount = useRequestAccount();
+  const telemetryAvailable = settings.preference("telemetryEnabled").available;
+  const resolvedLocale = settings.hasLocalLanguageIntent
+    ? settings.value.language
+    : resolveLocale(readLocaleSignals(), settings.value.language);
   useLayoutEffect(() => {
     changeUiTheme(settings.value.theme);
-    changeLocale(
-      settings.hasLocalLanguageIntent
-        ? settings.value.language
-        : resolveLocale(readLocaleSignals(), settings.value.language),
-    );
+    changeLocale(resolvedLocale);
     changeStatsForNerds(settings.value.statsForNerds);
-  }, [settings.value]);
+  }, [settings.value, resolvedLocale]);
+  useEffect(() => {
+    setTelemetryConfig({
+      accountId: requestAccount.id,
+      enabled: settings.value.telemetryEnabled,
+      requestAccount,
+    });
+    if (telemetryAvailable && settings.value.telemetryEnabled) {
+      emitAppSessionStartedOnce({ accountId: requestAccount.id, locale: resolvedLocale });
+    }
+  }, [requestAccount, settings.value.telemetryEnabled, telemetryAvailable, resolvedLocale]);
+  useEffect(() => () => setTelemetryConfig({ accountId: null, enabled: false }), [requestAccount]);
   return (
     <AccountSettingsContext.Provider value={settings}>{children}</AccountSettingsContext.Provider>
   );

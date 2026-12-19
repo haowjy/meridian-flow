@@ -2,6 +2,9 @@
 import { createBrowserHistory } from "@tanstack/react-router";
 import { expect, it, vi } from "vitest";
 import { createProjectNavigation } from "./project-navigation";
+import { createSpaceKeyRecord, spaceKeys } from "./space-keys";
+
+const keys = spaceKeys(createSpaceKeyRecord(), null);
 
 function fixture() {
   window.history.replaceState({}, "", "/");
@@ -73,6 +76,7 @@ it("settles a waiting restoration on destruction instead of leaving its caller p
 it("keeps the replacement dirty decision while the old native POP restores", async () => {
   const history = fixture();
   const navigation = createProjectNavigation({
+    keys: () => keys,
     read: () => ({
       href: history.location.href,
       key: history.location.state.__TSR_key ?? "",

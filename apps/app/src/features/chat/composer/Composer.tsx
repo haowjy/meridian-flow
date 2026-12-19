@@ -370,7 +370,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
         editor.commands.focus(position, { scrollIntoView: false });
       },
       insertReference: (reference) => {
-        if (!editor || editor.isDestroyed) return;
+        if (!editor || editor.isDestroyed || !referenceCatalogRef.current) return;
         const revealing = Boolean(onComposerMutateRef.current);
         onComposerMutateRef.current?.();
         editor

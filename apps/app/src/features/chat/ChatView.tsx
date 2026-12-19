@@ -6,21 +6,22 @@ import type { AiProviderId } from "@meridian/contracts/providers";
 import {
   answeredControlIds,
   type HandBackResult,
-  isClientRunChat,
   isHandoffSeed,
   NO_OVERRIDES,
   type PendingInboxItem,
   readCompactionFacts,
-  readMcpChangeLog,
+  readConnectedApp,
 } from "@meridian/contracts/threads";
 import { inheritedPlacement } from "@meridian/contracts/works";
 import {
   type ChatCards,
   chatCards,
+  chatRunnerOf,
   composerDocFromHandedBack,
   hiddenWriterTurns,
   isAwaitingExecution,
   isBusy,
+  messagesFromOthers,
   normalizeTurns,
   refusedReplyEditableBatch,
   type TurnFacts,
@@ -82,6 +83,11 @@ import { ChatComposer } from "./ChatComposer";
 import { ChatContextNavigationProvider } from "./ChatContextNavigation";
 import { ChatSurface } from "./ChatSurface";
 import { useOpenChatThread } from "./ChatThreadNavigation";
+import {
+  ConnectedAppChatHeader,
+  ConnectedAppWaitingMessages,
+  connectedAppPlaceholder,
+} from "./ConnectedAppChatChrome";
 import { chatLineageId } from "./chat-scratch-owner";
 import { useControlTurnAnnouncements } from "./compaction/useControlTurnAnnouncements";
 import { useRegisterChatComposer } from "./composer-insertion";
@@ -99,7 +105,6 @@ import {
 import { optimisticHandoffSeed } from "./derivation/handoff-seed";
 import { optimisticForkPrefix, useInheritedView, useOlderTurns } from "./derivation/inherited-view";
 import { InlineEditComposer } from "./InlineEditComposer";
-import { McpChangeLogFooter, McpChangeLogHeader } from "./McpChangeLogChrome";
 import { reportPersistedContractFailure } from "./persisted-contract-debug";
 import { SubagentActivityProvider } from "./subagent/ActivityContext";
 import { SubagentDisclosureProvider } from "./subagent/DisclosureStore";
@@ -161,10 +166,11 @@ export function ChatView({
   const isSharedReadOnly =
     activeThread?.visibility === "space" && activeThread.userId !== accountId;
   const readOnlyChat = isSharedReadOnly || !canEditSpace;
-  const mcpChangeLog = readMcpChangeLog(activeThread?.metadata);
-  const isMcpChangeLog = mcpChangeLog !== null;
+  const runner = chatRunnerOf(activeThread?.metadata);
+  const isConnectedApp = runner === "connectedApp";
+  const clientLabel = readConnectedApp(activeThread?.metadata)?.clientLabel ?? "";
   const paneDrop = useChatPaneDrop({
-    enabled: active && !readOnlyChat && !isMcpChangeLog,
+    enabled: active && !readOnlyChat && !isConnectedApp,
     composerRef,
   });
   const chatSurfaceRef = useRef<HTMLDivElement>(null);
@@ -205,14 +211,22 @@ export function ChatView({
     (node) => node.deliveryMode === "background_notification",
   );
   const queuedWriterItems = useMemo(
-    () => waitingWriterMessages(runState, asks.byId.values()),
-    [asks, runState],
+    () => waitingWriterMessages(runState, asks.byId.values(), runner),
+    [asks, runState, runner],
   );
   const queuedWriterTurnIds = useMemo(
     () => new Set(queuedWriterItems.map((item) => item.id)),
     [queuedWriterItems],
   );
   const hiddenTurnIds = useMemo(() => hiddenWriterTurns(runState), [runState]);
+  const mcpWaitingItems = useMemo(
+    () => (isConnectedApp ? messagesFromOthers(runState) : []),
+    [isConnectedApp, runState],
+  );
+  const mcpWaiting =
+    isConnectedApp && (mcpWaitingItems.length > 0 || queuedWriterItems.length > 0) ? (
+      <ConnectedAppWaitingMessages clientLabel={clientLabel} items={mcpWaitingItems} />
+    ) : null;
   const usageBlocked = usageBlockedMessages(runState).length > 0;
   const inheritedTranscript = inheritedView?.transcript ?? null;
   const opening = useMemo(
@@ -248,7 +262,8 @@ export function ChatView({
       .reverse()
       .find((turn) => turn.role === "assistant" && replyRetry.requestOf(turn.id) === null) ?? null;
   const isStreaming = latestAssistantTurn?.status === "streaming";
-  const working = isBusy(runState) && !(isAwaitingExecution(runState) && usageBlocked);
+  const working =
+    isBusy(runState, runner) && !(isAwaitingExecution(runState, runner) && usageBlocked);
   const streaming = useMemo(() => replyStreaming(turns), [turns]);
   const running = streaming || working;
 
@@ -336,7 +351,7 @@ export function ChatView({
   );
   const subagentStopScope = useMemo(() => ({ accountId }), [accountId]);
   const chatStop = useChatStop({ threadId, handBack });
-  const queueControls = useQueueControls({ threadId, handBack });
+  const queueControls = useQueueControls({ threadId, runner, handBack });
   const sendNow = useSendNow(threadId);
   const { remove, cancelQueue } = queueControls;
   const { available: sendNowAvailable, busy: sendNowBusy, send: sendNowPress } = sendNow;
@@ -360,12 +375,11 @@ export function ChatView({
   const unavailable = useThreadStore(
     (state) => state.syncedByThread[threadId]?.unavailable ?? null,
   );
-  const clientRun = isClientRunChat(activeThread?.metadata);
   const projectedFailureCards = useMemo(
     () =>
       chatCards({
         threadId,
-        clientRun,
+        connectedApp: isConnectedApp,
         unavailable,
         turns: normalized,
         runState,
@@ -380,7 +394,7 @@ export function ChatView({
         ),
       }),
     [
-      clientRun,
+      isConnectedApp,
       unavailable,
       controls.queued,
       submissions.presentation,
@@ -410,7 +424,7 @@ export function ChatView({
   const { retry: retrySendNow, dismiss: dismissSendNow } = sendNow;
   const { open: openSettings } = settings;
   const editMessageCard = useCommittedEvent((turnId: string) => {
-    if (readOnlyChat) return;
+    if (readOnlyChat || isConnectedApp) return;
     const failedTurn = turns.find((candidate) => candidate.id === turnId);
     if (!failedTurn) return;
     const batch = refusedReplyEditableBatch(turns, threadId, failedTurn);
@@ -556,9 +570,9 @@ export function ChatView({
     )?.id ?? null;
   const handoffCutoff = canDerive ? latestHandoffTurnId : null;
   const primaryChat = activeThread?.kind === "primary";
-  const canEditSetup = primaryChat && !readOnlyChat && !isMcpChangeLog;
+  const canEditSetup = primaryChat && !readOnlyChat && !isConnectedApp;
   const agentCatalog = useAgentCatalog(
-    canEditSetup || isSharedReadOnly || isMcpChangeLog || handoffCutoff !== null,
+    canEditSetup || isSharedReadOnly || isConnectedApp || handoffCutoff !== null,
     projectId,
   );
   const catalogAgents = agentCatalog.agents ?? [];
@@ -582,7 +596,6 @@ export function ChatView({
   };
   const forkTurn = useCommittedEvent((originTurnId: string) => {
     if (!activeThread || !openThread) return;
-    const pickFreshDefaultAgent = isSharedReadOnly || isMcpChangeLog;
     const deps: DerivationDeps = { accountId, accountSignal, threadActions: actions };
     const placement = predictedPlacement("fork");
     startDerivation(
@@ -595,8 +608,8 @@ export function ChatView({
         draftId: placement.draftId,
         originTurnId,
         agent: null,
-        agentName: pickFreshDefaultAgent ? null : activeThread.agentName,
-        overrides: pickFreshDefaultAgent ? NO_OVERRIDES : overrides,
+        agentName: isSharedReadOnly ? null : activeThread.agentName,
+        overrides: isSharedReadOnly || isConnectedApp ? NO_OVERRIDES : overrides,
       },
       {
         ...deps,
@@ -841,7 +854,7 @@ export function ChatView({
     },
   );
   const inlineEdit = useMemo<TurnListInlineEdit | null>(() => {
-    const target = readOnlyChat ? null : messageEdit.target;
+    const target = readOnlyChat || isConnectedApp ? null : messageEdit.target;
     if (!target) return null;
     return {
       target,
@@ -863,6 +876,7 @@ export function ChatView({
     accountId,
     availableSkills.skills,
     handleSubmitEdit,
+    isConnectedApp,
     messageEdit.cancelEdit,
     messageEdit.target,
     projectId,
@@ -897,11 +911,22 @@ export function ChatView({
               surfaceRef={chatSurfaceRef}
               notice={<ChatPaneNotice projectId={projectId} />}
               header={
-                mcpChangeLog ? (
-                  <McpChangeLogHeader clientLabel={mcpChangeLog.clientLabel} />
+                isConnectedApp ? (
+                  <ConnectedAppChatHeader
+                    clientLabel={clientLabel}
+                    agentName={activeThread?.agentName ?? null}
+                    fork={
+                      canEditSpace && !isSharedReadOnly
+                        ? {
+                            available: Boolean(canDerive && latestForkableTurnId),
+                            onFork: forkFromLatest,
+                          }
+                        : null
+                    }
+                  />
                 ) : undefined
               }
-              drop={readOnlyChat || isMcpChangeLog ? undefined : paneDrop}
+              drop={readOnlyChat || isConnectedApp ? undefined : paneDrop}
               footer={
                 isSharedReadOnly ? (
                   <SharedChatReadOnlyBar
@@ -913,19 +938,6 @@ export function ChatView({
                   <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-paper px-4 py-3 text-sm text-muted-foreground">
                     <Trans>Read-only space.</Trans>
                   </div>
-                ) : isMcpChangeLog ? (
-                  <McpChangeLogFooter
-                    threadId={threadId}
-                    projectId={projectId}
-                    active={active}
-                    activeWork={activeWork}
-                    generating={generating}
-                    runningTurn={activeRunningTurn}
-                    composerStrip={composerStrip}
-                    hasComposerCards={composerCards.length > 0}
-                    canFork={Boolean(canDerive && latestForkableTurnId)}
-                    onFork={forkFromLatest}
-                  />
                 ) : (
                   <ChatComposer
                     ref={composerRef}
@@ -935,7 +947,7 @@ export function ChatView({
                     chatId={topChat.chatId}
                     active={active}
                     activeWork={activeWork}
-                    agent={primaryChat ? composerAgent : null}
+                    agent={primaryChat && !isConnectedApp ? composerAgent : null}
                     running={running}
                     stopStatus={chatStop.status}
                     generating={generating}
@@ -962,6 +974,8 @@ export function ChatView({
                     referenceCatalog={referenceCatalog}
                     chatCommands={chatCommands}
                     hasComposerCards={composerCards.length > 0}
+                    plainText={isConnectedApp}
+                    placeholder={isConnectedApp ? connectedAppPlaceholder(clientLabel) : undefined}
                     onSubmit={handleSubmit}
                     onStop={handleStop}
                   />
@@ -985,10 +999,15 @@ export function ChatView({
                           controls={readOnlyChat ? null : controls}
                           chatStop={readOnlyChat ? null : chatStop}
                           queue={readOnlyChat ? null : queue}
+                          waitingTail={mcpWaiting}
                           inlineEdit={inlineEdit}
-                          onEditMessage={readOnlyChat ? null : messageEdit.startEditMessage}
-                          onEditCompaction={readOnlyChat ? null : messageEdit.startEditCompaction}
-                          onSwitchBranch={readOnlyChat ? null : handBack.switchTo}
+                          onEditMessage={
+                            readOnlyChat || isConnectedApp ? null : messageEdit.startEditMessage
+                          }
+                          onEditCompaction={
+                            readOnlyChat || isConnectedApp ? null : messageEdit.startEditCompaction
+                          }
+                          onSwitchBranch={readOnlyChat || isConnectedApp ? null : handBack.switchTo}
                           switchingBranch={handBack.pendingBranchTargetTurnId !== null}
                           scrollToTurnRef={scrollToTurnRef}
                           isStandIn={isStandIn}

@@ -19,6 +19,7 @@ export interface ProvisionedUser {
   id: UserId;
   writingPackGivenAt: string | null;
   onboardedAt: string | null;
+  created: boolean;
 }
 
 export interface UserRepository {

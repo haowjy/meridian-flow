@@ -10,6 +10,7 @@ import type {
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
+  bigint,
   boolean,
   check,
   index,
@@ -145,4 +146,43 @@ export const connectedApps = pgTable(
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
   },
   (table) => [uniqueIndex("connected_apps_user_client").on(table.userId, table.clientId)],
+);
+
+// A connected app's MCP Events webhook subscription (ChatGPT). Keyed by the spec's
+// (principal, callback URL, event name, arguments); `id` is the derived routing handle sent as
+// X-MCP-Subscription-Id. The secret is the client's whsec_ key, sealed under SECRETS_SEALING_KEY.
+export const mcpEventSubscriptions = pgTable(
+  "mcp_event_subscriptions",
+  {
+    id: text("id").primaryKey(),
+    connectedAppId: uuid("connected_app_id")
+      .$type<ConnectedAppId>()
+      .notNull()
+      .references(() => connectedApps.id, { onDelete: "cascade" }),
+    grantSid: text("grant_sid"),
+    threadId: uuid("thread_id")
+      .$type<ThreadId>()
+      .notNull()
+      .references(() => threads.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    arguments: jsonb("arguments").notNull(),
+    callbackUrl: text("callback_url").notNull(),
+    secretCiphertext: text("secret_ciphertext").notNull(),
+    refreshBefore: timestamp("refresh_before", { withTimezone: true }).notNull(),
+    notifiedSeq: bigint("notified_seq", { mode: "number" }).notNull().default(0),
+    /** The inbox message whose attempts `attempts` counts. */
+    attemptSeq: bigint("attempt_seq", { mode: "number" }),
+    attempts: integer("attempts").notNull().default(0),
+    /** When the next attempt may be claimed; null while nothing waits past the watermark. */
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }),
+    /** Fresh on every claim; every write after a claim names it. */
+    claimToken: uuid("claim_token"),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index("mcp_event_subscriptions_thread").on(table.threadId),
+    index("mcp_event_subscriptions_due")
+      .on(table.nextAttemptAt)
+      .where(sql`${table.nextAttemptAt} IS NOT NULL`),
+  ],
 );

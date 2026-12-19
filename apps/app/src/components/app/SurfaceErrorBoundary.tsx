@@ -1,4 +1,5 @@
 import { Component, type ComponentProps, type ComponentType, lazy, type ReactNode } from "react";
+import { captureBrowserException } from "@/core/sentry";
 
 // biome-ignore lint/suspicious/noExplicitAny: matches React.lazy's own ComponentType<any> constraint.
 export type RetryableLazy<T extends ComponentType<any>> = {
@@ -49,6 +50,7 @@ export class SurfaceErrorBoundary extends Component<
 
   componentDidCatch(error: unknown): void {
     reportError(error);
+    captureBrowserException(error);
   }
 
   componentWillUnmount(): void {

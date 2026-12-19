@@ -14,7 +14,7 @@ export type ProjectChatSqlRow = {
   last_message_preview: string | null;
   last_activity_at_exact: string;
   is_favorite: boolean;
-  is_local_change_log: boolean;
+  connected_app_label: string | null;
   visibility: ProjectChatItem["visibility"];
   created_by_user_id: string;
 };
@@ -23,7 +23,11 @@ export type ProjectChatSqlRow = {
  * The chats `userId` may read in `projectId`, by the chat feed's rule: live chats in a live
  * Space they are a member of now, their own or shared with the Space. Helpers included.
  */
-export function readableChatSql(input: { thread: string; projectId: string; userId: string }): SQL {
+export function readableChatSql(input: {
+  thread: string;
+  projectId: string | SQL;
+  userId: string;
+}): SQL {
   const t = sql.identifier(input.thread);
   return sql`${t}.project_id = ${input.projectId}::uuid
     -- Checked once, apart from the chats, so a feed page stays one newest-first index walk.
@@ -57,7 +61,7 @@ export function mapProjectChatRow(row: ProjectChatSqlRow, chatState: ChatState):
     lastActivityAt: row.last_activity_at_exact,
     chatState,
     isFavorite: row.is_favorite,
-    ...(row.is_local_change_log ? { isLocalChangeLog: true } : {}),
+    ...(row.connected_app_label ? { connectedAppLabel: row.connected_app_label } : {}),
     visibility: row.visibility,
     userId: row.created_by_user_id,
   };
@@ -91,18 +95,18 @@ export function projectChatPreviewLateral(headTurnId: SQL): SQL {
   ) AS conversation_preview`;
 }
 
-/** SQL twin of `isClientRunChat`. */
-export function clientRunChatSql(metadata: SQLWrapper): SQL<boolean> {
+/** SQL twin of `isConnectedAppChat`. */
+export function connectedAppChatSql(metadata: SQLWrapper): SQL<boolean> {
   return sql<boolean>`COALESCE(${metadata} ? 'mcpChangeLog', false)`;
 }
 
-export function visibleMcpChangeLogSql(
-  columns: { turnCount: SQLWrapper; metadata: SQLWrapper } | SQL = sql`t`,
+export function visibleConnectedAppChatSql(
+  columns: { activeLeafTurnId: SQLWrapper; metadata: SQLWrapper } | SQL = sql`t`,
 ): SQL {
-  if ("turnCount" in columns) {
-    return sql`(${columns.turnCount} > 0 OR NOT ${clientRunChatSql(columns.metadata)})`;
+  if ("activeLeafTurnId" in columns) {
+    return sql`(${columns.activeLeafTurnId} IS NOT NULL OR NOT ${connectedAppChatSql(columns.metadata)})`;
   }
-  return sql`(${columns}.turn_count > 0 OR NOT ${clientRunChatSql(sql`${columns}.metadata`)})`;
+  return sql`(${columns}.active_leaf_turn_id IS NOT NULL OR NOT ${connectedAppChatSql(sql`${columns}.metadata`)})`;
 }
 
 export function exactUtcTimestampSql(value: SQL): SQL<string> {
@@ -123,7 +127,10 @@ export function chatFeedRowsSql(input: {
     SELECT t.id AS thread_id, t.ref, t.title, t.visibility, t.created_by_user_id,
       primary_work.work_id, primary_work.work_title, agent.agent_name,
       COALESCE(tus.is_favorite, false) AS is_favorite,
-      ${clientRunChatSql(sql`t.metadata`)} AS is_local_change_log,
+      CASE WHEN ${connectedAppChatSql(sql`t.metadata`)}
+        THEN COALESCE(NULLIF(btrim(t.metadata->'mcpChangeLog'->>'clientLabel'), ''), 'Connected app')
+        ELSE NULL
+      END AS connected_app_label,
       conversation_preview.last_message_preview,
       ${exactUtcTimestampSql(sql`t.last_activity_at`)} AS last_activity_at_exact
     FROM candidates

@@ -246,9 +246,9 @@ export function WelcomeView() {
         clearWelcomeDraft(accountId);
 
         void router.navigate({
-          to: "/spaces/$projectId/$",
+          to: "/spaces/$space/$",
           params: {
-            projectId,
+            space: projectId,
             _splat: sent ? `chats/${sent.threadId}` : "chats",
           },
           replace: true,

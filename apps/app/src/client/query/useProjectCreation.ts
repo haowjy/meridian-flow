@@ -47,8 +47,8 @@ export function useCreateProject() {
         if (!record) return null;
         client.setQueryData(projectQueryKeys.detail(id), pendingProject(body));
         void router.navigate({
-          to: "/spaces/$projectId/$",
-          params: { projectId: id, _splat: "chats" },
+          to: "/spaces/$space/$",
+          params: { space: id, _splat: "chats" },
           replace: true,
         });
         return id;
@@ -105,9 +105,15 @@ export function useProjectCreationState(projectId: string): ProjectCreationState
   };
 }
 
+/**
+ * Retires a confirmed create once the route has loaded the Space. The load itself comes from the
+ * route's canonical replace to the slug the create returned, or an explicit invalidation when a
+ * mid-deploy server answered without a slug.
+ */
 export function useSettleConfirmedCreation(
   projectId: string,
   hasRouteData: boolean,
+  hasSlug: boolean,
   accountOnboarded = true,
 ): void {
   const driver = useCommandDriver();
@@ -116,18 +122,20 @@ export function useSettleConfirmedCreation(
   const confirmed = projectCreationFor(records, projectId)?.state === "done";
   useEffect(() => {
     if (!confirmed || !driver) return;
-    if (!hasRouteData) {
-      void router.invalidate();
-      return;
+    if (hasRouteData) {
+      void driver.observe(
+        (record) =>
+          isProjectCreateKind(record.kind) &&
+          (record.body as ProjectCreateBody).id === projectId &&
+          record.state === "done" &&
+          (record.kind !== ONBOARDING_COMPLETE_KIND || accountOnboarded),
+      );
+    } else if (!hasSlug) {
+      void router.invalidate({
+        filter: (match) => match.routeId === "/_authenticated/spaces/$space",
+      });
     }
-    void driver.observe(
-      (record) =>
-        isProjectCreateKind(record.kind) &&
-        (record.body as ProjectCreateBody).id === projectId &&
-        record.state === "done" &&
-        (record.kind !== ONBOARDING_COMPLETE_KIND || accountOnboarded),
-    );
-  }, [accountOnboarded, confirmed, driver, hasRouteData, projectId, router]);
+  }, [accountOnboarded, confirmed, driver, hasRouteData, hasSlug, projectId, router]);
 }
 
 /**

@@ -1,7 +1,7 @@
 import type { UserId } from "@meridian/contracts";
 import type { ConnectedAppId } from "@meridian/contracts/mcp";
 
-export const DEFAULT_MCP_CLIENT_LABEL = "Local";
+export const DEFAULT_MCP_CLIENT_LABEL = "Connected app";
 
 export interface ConnectedAppRecord {
   id: ConnectedAppId;
@@ -21,7 +21,7 @@ export interface VerifyConnectedAppAccessInput {
 }
 
 export type VerifyConnectedAppAccessResult =
-  | { allowed: true; clientLabel: string }
+  | { allowed: true; id: ConnectedAppId; clientLabel: string }
   | { allowed: false };
 
 export interface ConnectedAppStore {
@@ -30,4 +30,6 @@ export interface ConnectedAppStore {
     input: VerifyConnectedAppAccessInput,
   ): Promise<VerifyConnectedAppAccessResult>;
   revoke(userId: UserId, id: ConnectedAppId): Promise<boolean>;
+  /** Whether this grant still holds: the app isn't disconnected and the grant's sid wasn't revoked. */
+  isGrantActive(id: ConnectedAppId, grantSid: string | null): Promise<boolean>;
 }

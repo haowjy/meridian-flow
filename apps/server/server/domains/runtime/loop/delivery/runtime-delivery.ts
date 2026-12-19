@@ -10,6 +10,7 @@ import type {
   Turn,
 } from "@meridian/contracts/threads";
 import type { Notice } from "../../../notices/index.js";
+import type { SpawnTranscript } from "../../spawn/spawn-transcript.js";
 import type { CompactionDecision } from "../compaction/decision.js";
 import type { TerminalCause } from "../execution/execution-finalizer.js";
 import type { ForgettingDecision } from "../lifecycle/forget-failed-attempt.js";
@@ -82,7 +83,7 @@ export type DeliveryRecovery = Pick<
   DeliveryService,
   "settleStaleExecution" | "retireOrphanedReply" | "clearOrphanedTurn"
 >;
-export type ExternalTurnDelivery = Pick<DeliveryService, "runExternalTurn">;
+export type ExternalTurnDelivery = Pick<DeliveryService, "runExternalTurn" | "deliverToClient">;
 
 export type ExternalTurnToolResult = {
   content: ToolContentPart[];
@@ -101,7 +102,12 @@ export type RunExternalTurnInput<TResult extends ExternalTurnToolResult> = {
   };
   metadata?: JsonValue | null;
   signal?: AbortSignal;
-  execute: (context: { thread: Thread; turn: Turn }) => Promise<TResult>;
+  /** `transcript` writes blocks into the external turn between its tool_use and tool_result. */
+  execute: (context: {
+    thread: Thread;
+    turn: Turn;
+    transcript: SpawnTranscript;
+  }) => Promise<TResult>;
 };
 
 export type ReservationWrite = {

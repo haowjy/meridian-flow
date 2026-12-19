@@ -52,7 +52,7 @@ describe("renderWorkResult", () => {
       },
       { command: "list" },
     );
-    expect(current).toContain("w1  Act 2 rewrite (Drafting)");
+    expect(current).toContain('w1 "Act 2 rewrite" (Drafting)');
     expect(current).toContain("Current Work: w1 · Write target: Draft 1");
 
     const autoApply = renderWorkResult(

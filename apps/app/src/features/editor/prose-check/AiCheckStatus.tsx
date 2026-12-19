@@ -2,6 +2,7 @@ import type { Editor } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type FlaggedSpan, isParagraphFlagged, useLocalDetector } from "@/core/prose-check";
+import { trackTelemetry } from "@/core/telemetry/telemetry-client";
 import { useSettingsNavigation } from "@/features/account/SettingsDialog";
 import { useStageFindings } from "@/features/chat/stage-in-chat";
 import {
@@ -13,7 +14,7 @@ import {
 import { AiCheckPill } from "./AiCheckPill";
 import { snippetForBlock, snippetForFinding, strongestFinding } from "./finding-snippets";
 import { getProseCheckState, jumpToProseCheckTarget, openFindingCard } from "./ProseCheckExtension";
-import { useDocumentCheck } from "./ProseCheckRuntime";
+import { readEditorBlockOrigin, useDocumentCheck } from "./ProseCheckRuntime";
 import { useHoverOpen } from "./useHoverOpen";
 import { useShowInText } from "./useShowInText";
 
@@ -150,6 +151,7 @@ export function AiCheckStatus({
 
   const handleSendFindings = useCallback(
     (items: readonly ElevatedParagraphItem[]) => {
+      if (items.length === 0) return;
       stageFindings(
         items.map((item) => ({
           paragraphNumber: item.block.paragraphNumber,
@@ -158,9 +160,21 @@ export function AiCheckStatus({
           result: item.result,
         })),
       );
+      const single = items.length === 1 ? items[0] : undefined;
+      const singleOrigin = single ? readEditorBlockOrigin(editor, single.block.blockId) : undefined;
+      trackTelemetry({
+        event: "meld_action",
+        properties: {
+          action: "ask_ai_all",
+          count: items.length,
+          ...(single ? { band: single.band } : {}),
+          ...(singleOrigin ? { origin: singleOrigin.origin } : {}),
+          ...(singleOrigin?.model ? { originModel: singleOrigin.model } : {}),
+        },
+      });
       closeBubble();
     },
-    [stageFindings, closeBubble],
+    [stageFindings, closeBubble, editor],
   );
 
   const handleIgnoreFindings = useCallback(

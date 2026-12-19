@@ -102,6 +102,7 @@ import {
   createDrizzleCallStore,
   createDrizzleConnectedAppStore,
   createDrizzleConnectionStore,
+  createDrizzleEventSubscriptionStore,
   createMcpConnections,
   createTokenCipher,
   type McpConnections,
@@ -155,6 +156,7 @@ import {
   createDrizzleProjectWorkAuthorityResolver,
   createDrizzleProjectWorkRepository,
   createDrizzleSpaceSharing,
+  createDrizzleSpaceSlugs,
   createDrizzleUserRepository,
   createDrizzleWorkPurger,
   createProject,
@@ -163,6 +165,7 @@ import {
   type ProjectRepository,
   type ProjectWorkAuthorityResolver,
   type WorkRepository as ProjectWorkRepository,
+  type SpaceSlugs,
   type UserRepository,
 } from "../domains/projects/index.js";
 import {
@@ -242,6 +245,11 @@ import {
   type LocalObjectStoreAdapter,
   type ObjectStorePort,
 } from "../domains/storage/index.js";
+import {
+  createNoopTelemetrySink,
+  createPostHogTelemetrySink,
+  type TelemetrySink,
+} from "../domains/telemetry/index.js";
 import { createDrizzleEventJournalReader } from "../domains/threads/adapters/drizzle/event-reader.js";
 import { createDrizzleEventJournalWriter } from "../domains/threads/adapters/drizzle/event-writer.js";
 import {
@@ -333,6 +341,10 @@ import {
   sessionKey,
 } from "./mcp-client.js";
 import {
+  type ConnectedAppEvents,
+  createConnectedAppEvents,
+} from "./mcp-server/events/connected-app-events.js";
+import {
   createFlowMcpServer,
   type FlowMcpServer,
   resolveFlowMcpOAuthConfig,
@@ -386,6 +398,7 @@ export type AppServices = {
   documentLinks: DocumentLinkResolver;
   linkScopes: DocumentLinkScopes;
   projectRepo: ProjectRepository;
+  spaceSlugs: SpaceSlugs;
   createProject(input: CreateProjectWithTemplateInput): Promise<Project>;
   completeOnboarding(input: CompleteOnboardingInput): Promise<CompleteOnboardingResult>;
   ensurePersonalSpace(userId: UserId): Promise<{ id: ProjectId; name: string }>;
@@ -434,6 +447,8 @@ export type AppServices = {
   };
   eventSink: EventSink;
   eventQuery?: EventQuery;
+  telemetrySink: TelemetrySink;
+  rawTelemetrySink: TelemetrySink;
   accountSettings: AccountSettingsRepository;
   providerCredentials: ProviderCredentialsService;
   modelAvailability: WriterModelAvailability;
@@ -453,6 +468,7 @@ export type AppServices = {
   recovery: {
     scanWakes(): Promise<number>;
     repairOrphans(): Promise<number>;
+    ringConnectedApps(): Promise<number>;
     publishReports(): Promise<number>;
     purgeWorks(): Promise<number>;
     purgeDocuments(): Promise<number>;
@@ -501,6 +517,25 @@ function createLaneWakeHub(): LaneWakeHub {
   };
 }
 
+function createPreferenceGatedTelemetrySink(
+  rawSink: TelemetrySink,
+  accountSettings: Pick<AccountSettingsRepository, "read">,
+): TelemetrySink {
+  return {
+    capture(input) {
+      void accountSettings.read(input.distinctId as UserId).then(
+        (settings) => {
+          if (settings.telemetryEnabled !== false) rawSink.capture(input);
+        },
+        () => {
+          // Best-effort: never throw or block callers on preference lookup errors.
+        },
+      );
+    },
+    shutdown: () => rawSink.shutdown(),
+  };
+}
+
 const WAKE_SWEEP_LIMIT = 100;
 
 export async function createProductionApp(input: {
@@ -511,6 +546,7 @@ export async function createProductionApp(input: {
 }): Promise<{
   app: AppServices;
   listenForFileAccessChanges: PgFileAccessChanges["listen"];
+  listenForConnectedAppInbox: ConnectedAppEvents["listen"];
   listenForTreeChanges: PgTreeListStore["listen"];
   fixtures: {
     rawRunClaim: Pick<RunClaim, "startExecution" | "release">;
@@ -659,10 +695,29 @@ export async function createProductionApp(input: {
   const projectRepo = createDrizzleProjectRepository({
     db,
     fileAccessChanges,
+    hints: projectHints,
     ensureNoWork: (projectId) => workRepo.ensureNoWork(projectId),
   });
+  const spaceSlugs = createDrizzleSpaceSlugs(db);
   const workAuthorityResolver = createDrizzleProjectWorkAuthorityResolver(db);
   const accountSettings = createDrizzleAccountSettingsRepository({ db });
+  const posthogApiKey = environment.FLOW_POSTHOG_API_KEY?.trim();
+  const rawTelemetrySink: TelemetrySink = posthogApiKey
+    ? createPostHogTelemetrySink({
+        apiKey: posthogApiKey,
+        host: environment.FLOW_POSTHOG_HOST?.trim() || undefined,
+        onError: (error) =>
+          emitEvent(eventSink, {
+            level: "warn",
+            source: "telemetry.posthog",
+            name: "telemetry.error",
+            payload: unknownToEventPayload(error),
+          }),
+      })
+    : createNoopTelemetrySink();
+  const telemetrySink = posthogApiKey
+    ? createPreferenceGatedTelemetrySink(rawTelemetrySink, accountSettings)
+    : rawTelemetrySink;
   const secretsSealingKey = resolveSecretsSealingKey(environment);
   const mcpClient = createProcessMcpClient((event) => {
     if (event.type !== "stderr")
@@ -721,6 +776,16 @@ export async function createProductionApp(input: {
     stripeGateway,
     stripeCustomers: createStripeCustomerProvisioner({ db, stripeGateway }),
     env: environment,
+    onSubscriptionStarted({ userId, entryId, stripeEventId }) {
+      telemetrySink.capture({
+        distinctId: userId,
+        event: "subscription_started",
+        properties: {
+          ...(entryId ? { entryId } : {}),
+        },
+        ...(stripeEventId ? { uuid: stripeEventId } : {}),
+      });
+    },
   });
   const { service: billing, usagePolicy: billingUsage } = billingDomain;
   const anthropicBaseUrl = isProductionEnv
@@ -1040,7 +1105,11 @@ export async function createProductionApp(input: {
       input,
     );
   const provisionUser = (user: ResolvedExternalUser) =>
-    provisionAuthenticatedUser(user, { users, ensureWritingPack });
+    provisionAuthenticatedUser(user, {
+      users,
+      ensureWritingPack,
+      telemetry: telemetrySink,
+    });
   workRepo = createDrizzleProjectWorkRepository({
     db,
     projectionMutation: workProjectionMutation,
@@ -1154,8 +1223,28 @@ export async function createProductionApp(input: {
   });
   const toolRegistry = createToolRegistry();
   let runner: TurnRunner;
+  const devAuthUser = resolveDevAuthUser(environment);
+  const connectedApps = createDrizzleConnectedAppStore({ db });
+  const connectedAppEvents = createConnectedAppEvents({
+    db,
+    store: createDrizzleEventSubscriptionStore({
+      db,
+      cipher: createSecretCipher(deriveSubkey(secretsSealingKey, "mcp-event-webhooks:v1")),
+    }),
+    connectedApps,
+    threads: threadRepos.threads,
+    spaceSlugs,
+    selectPending: (threadId) => delivery.selectPending(threadId),
+    eventSink,
+    track: (work, name) => void backgroundTasks.track(work, name),
+    allowLoopbackCallbacks: devAuthUser !== null,
+  });
   const inboxWaker = createInboxWaker(
-    { threads: threadRepos.threads, runner: { startDrain: (id) => runner.startDrain(id) } },
+    {
+      threads: threadRepos.threads,
+      runner: { startDrain: (id) => runner.startDrain(id) },
+      clientWaker: connectedAppEvents.clientWaker,
+    },
     eventSink,
   );
   let preExpiryWake: PreExpiryWakeScheduler | undefined;
@@ -1205,6 +1294,20 @@ export async function createProductionApp(input: {
     backgroundTasks,
     toolRegistry,
     recoverCommands,
+    onGenerationCompleted(event) {
+      telemetrySink.capture({
+        distinctId: event.userId,
+        event: "ai_generation_completed",
+        properties: {
+          threadKind: event.threadKind,
+          outcome: event.outcome,
+          model: event.model,
+          provider: event.provider,
+          responseCount: event.responseCount,
+          costMillicredits: event.costMillicredits,
+        },
+      });
+    },
     repos: threadRepos,
     eventWriter: threadEventHub,
     hostedHarness,
@@ -1396,37 +1499,6 @@ export async function createProductionApp(input: {
     objects: objectStore,
     eventSink,
   });
-  const devAuthUser = resolveDevAuthUser(environment);
-  const connectedApps = createDrizzleConnectedAppStore({ db });
-  const flowMcp = createFlowMcpServer({
-    tokens: flowMcpTokens,
-    users,
-    provisionUser,
-    resolveWorkOsUser: resolveWorkOsUserById,
-    projects: projectRepo,
-    workRepo,
-    threadRepos,
-    blocks: threadRepos.blocks,
-    documentEvidence: documentSync.modelEvidence(),
-    workContext,
-    notices,
-    agentRevisions,
-    agentCatalog,
-    toolRegistry,
-    toolExecutor,
-    mediaResolver,
-    delivery,
-    eventSink,
-    connectedApps,
-    oauth: resolveFlowMcpOAuthConfig(environment),
-    devAuth: devAuthUser
-      ? {
-          enabled: true,
-          token: environment.FLOW_DEV_MCP_TOKEN?.trim() || undefined,
-          defaultExternalUserId: devAuthUser.externalId,
-        }
-      : { enabled: false },
-  });
   const readActivity = (threadId: ThreadId) =>
     readThreadActivity(
       {
@@ -1501,6 +1573,7 @@ export async function createProductionApp(input: {
       return page.count;
     },
     repairOrphans: () => orphanRepair.sweep(WAKE_SWEEP_LIMIT),
+    ringConnectedApps: () => connectedAppEvents.sweep(),
     publishReports: () => reportPublisher.sweep(WAKE_SWEEP_LIMIT),
     purgeWorks: () => workPurger.sweep(),
     purgeDocuments: () => documentTrash.purge(),
@@ -1576,6 +1649,38 @@ export async function createProductionApp(input: {
     agentRevisions,
     agentCatalog,
     eventSink,
+  });
+  const flowMcp = createFlowMcpServer({
+    tokens: flowMcpTokens,
+    users,
+    provisionUser,
+    resolveWorkOsUser: resolveWorkOsUserById,
+    projects: projectRepo,
+    spaceSlugs,
+    workRepo,
+    threadRepos,
+    blocks: threadRepos.blocks,
+    documentEvidence: documentSync.modelEvidence(),
+    workContext,
+    agentRevisions,
+    agentCatalog,
+    toolRegistry,
+    toolExecutor,
+    mediaResolver,
+    delivery,
+    childRunCoordinator,
+    providerCredentials,
+    eventSink,
+    connectedApps,
+    events: connectedAppEvents,
+    oauth: resolveFlowMcpOAuthConfig(environment),
+    devAuth: devAuthUser
+      ? {
+          enabled: true,
+          token: environment.FLOW_DEV_MCP_TOKEN?.trim() || undefined,
+          defaultExternalUserId: devAuthUser.externalId,
+        }
+      : { enabled: false },
   });
   const orchestratorDeps: Parameters<typeof createOrchestrator>[0] = {
     backgroundTasks,
@@ -1720,6 +1825,7 @@ export async function createProductionApp(input: {
     documentLinks,
     linkScopes,
     projectRepo,
+    spaceSlugs,
     createProject: createSeededProject,
     completeOnboarding: (input) =>
       completeOnboarding(
@@ -1740,6 +1846,7 @@ export async function createProductionApp(input: {
       db,
       projects: projectRepo,
       changes: fileAccessChanges,
+      hints: projectHints,
     }),
     users,
     provisionUser,
@@ -1775,6 +1882,8 @@ export async function createProductionApp(input: {
     marketplace,
     eventSink,
     eventQuery: input.eventQuery,
+    telemetrySink,
+    rawTelemetrySink,
     accountSettings,
     providerCredentials,
     modelAvailability,
@@ -1817,6 +1926,7 @@ export async function createProductionApp(input: {
         () => gatewayDrained.finally(() => documentSync.dispose()),
         () => scriptRunner.close(),
         () => mcpClient.close(),
+        async () => connectedAppEvents.closeStreams(),
       ]);
       const producersSettled = producersClosed.catch(() => {});
       await settleCleanups([
@@ -1851,6 +1961,7 @@ export async function createProductionApp(input: {
               () => hostedHarness?.close() ?? Promise.resolve(),
               () => sandbox?.close() ?? Promise.resolve(),
               () => flowMcp.close(),
+              () => rawTelemetrySink.shutdown(),
             ]);
           }
         },
@@ -1860,6 +1971,7 @@ export async function createProductionApp(input: {
   return {
     app,
     listenForFileAccessChanges: fileAccessChanges.listen,
+    listenForConnectedAppInbox: connectedAppEvents.listen,
     listenForTreeChanges: treeLists.listen,
     fixtures: {
       rawRunClaim,

@@ -282,6 +282,8 @@ export interface ThreadRepository {
     reader: { projectId: ProjectId; userId: UserId },
     ref: string,
   ): Promise<Thread | null>;
+  /** The connected-app chat `ref` in the Space, if `userId` opened it and may read it now. */
+  findConnectedAppChat(userId: UserId, projectId: ProjectId, ref: string): Promise<Thread | null>;
   findProjectIdByIdIncludingDeleted(id: ThreadId): Promise<ProjectId | null>;
   lockByIdIncludingDeleted(
     id: ThreadId,
@@ -318,6 +320,7 @@ export interface ThreadRepository {
 }
 
 export interface WorkThreadSummary {
+  ref: string | null;
   title: string | null;
   updatedAt: string;
 }

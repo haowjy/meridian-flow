@@ -26,7 +26,7 @@ type CustomBlockUpsertPayload = {
     id: string;
     turnId: string;
     responseId?: string | null;
-    blockType: "custom" | "tool_result";
+    blockType: "custom" | "tool_use" | "tool_result";
     sequence: number;
     content: JsonValue;
     provider?: string | null;
@@ -71,7 +71,12 @@ function parseCustomBlockUpsertPayload(value: unknown): CustomBlockUpsertPayload
   const block = (value as Record<string, unknown>).block;
   if (!block || typeof block !== "object" || Array.isArray(block)) return null;
   const candidate = block as Record<string, unknown>;
-  if (candidate.blockType !== "custom" && candidate.blockType !== "tool_result") return null;
+  if (
+    candidate.blockType !== "custom" &&
+    candidate.blockType !== "tool_use" &&
+    candidate.blockType !== "tool_result"
+  )
+    return null;
   if (typeof candidate.id !== "string" || candidate.id.length === 0) return null;
   if (typeof candidate.turnId !== "string" || candidate.turnId.length === 0) return null;
   if (typeof candidate.sequence !== "number" || !Number.isSafeInteger(candidate.sequence)) {

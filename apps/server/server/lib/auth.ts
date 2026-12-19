@@ -12,6 +12,7 @@ import {
   type ProvisionedUser,
   type UserRepository,
 } from "../domains/projects/index.js";
+import type { TelemetrySink } from "../domains/telemetry/index.js";
 
 // WorkOS's default session storage needs a Node request, which Nitro does not give us; split and rejoin on "=" so base64 values survive
 class ApiCookieSessionStorage extends CookieSessionStorage<Request, Response> {
@@ -47,6 +48,7 @@ export type ResolvedExternalUser = Omit<ResolvedUser, "userId">;
 export interface UserProvisioningDeps {
   users: UserRepository;
   ensureWritingPack(user: ProvisionedUser): void;
+  telemetry?: Pick<TelemetrySink, "capture">;
 }
 
 const authkit = createAuthService({
@@ -143,5 +145,12 @@ export async function provisionAuthenticatedUser(
   }
 
   deps.ensureWritingPack(provisioned);
+  if (provisioned.created) {
+    deps.telemetry?.capture({
+      distinctId: provisioned.id,
+      event: "user_signed_up",
+      properties: {},
+    });
+  }
   return provisioned.id;
 }
