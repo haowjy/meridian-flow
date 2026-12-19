@@ -2,6 +2,7 @@ import { t } from "@lingui/core/macro";
 import { documentRef, folderRef, storedHref } from "@meridian/contracts";
 import { classifyDocumentKind, parseToolAddress } from "@meridian/contracts/address";
 import { normalEntryName } from "@meridian/contracts/context-entry-validation";
+import { shownTitle } from "@meridian/contracts/protocol";
 import type { Editor } from "@tiptap/core";
 import {
   AlignLeft,
@@ -448,7 +449,7 @@ function UnifiedLinkPicker({
       });
       return;
     }
-    commitInternal(documentRef(made.node), made.uri, "document", name, () =>
+    commitInternal(documentRef(made.node), made.uri, "document", shownTitle(name, true), () =>
       openMade(target, made),
     );
   };
@@ -756,6 +757,7 @@ function UnifiedLinkPicker({
                   const idx = catalogRows.length + offset;
                   const highlighted = idx === clampedIndex;
                   const isNote = item.kind === "create-note";
+                  const label = shownTitle(item.name, true);
                   return (
                     <button
                       key={item.kind}
@@ -769,7 +771,7 @@ function UnifiedLinkPicker({
                     >
                       <FilePlus className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
                       <span className="min-w-0 flex-1 truncate font-medium text-foreground">
-                        {isNote ? t`Create note “${item.name}”` : t`Create document “${item.name}”`}
+                        {isNote ? t`Create note “${label}”` : t`Create document “${label}”`}
                       </span>
                       <span className="shrink-0 text-[11px] text-muted-foreground">
                         {isNote ? t`Note` : item.folderPath || t`Space`}
