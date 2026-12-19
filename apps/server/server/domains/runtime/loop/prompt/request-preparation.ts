@@ -9,6 +9,7 @@ import type {
   Turn,
 } from "@meridian/contracts/threads";
 import { estimateRequestTokens, mediaKind, type Tool } from "@meridian-flow/runtime/gateway";
+import type { RunnerKind } from "@meridian-flow/runtime/loop";
 import { folderInstructionsLoader } from "../../../../shared/space-instructions.js";
 import {
   activeCompaction,
@@ -28,15 +29,21 @@ import {
 import { projectActiveHistory } from "../compaction/index.js";
 import { hasUncompactedCompactionNotes, prepareCompactionNotes } from "../compaction/notes-step.js";
 import { createLocalTurn } from "../controls/local-turn.js";
+import { LOOP_RUNNER } from "../controls/thread-setup.js";
 import { toolUpdateTurn } from "../execution/tool-updates.js";
 import {
   frontierLookup,
-  loopCreditedBlockIds,
+  modelContextBlockIds,
   shownInstructionsLookup,
 } from "../lifecycle/frontier-recording.js";
 import type { ControlMessage } from "../lifecycle/next-inbox-work.js";
 import type { OrchestratorDeps, OrchestratorRepositories } from "../lifecycle/orchestrator.js";
-import type { TurnPayer } from "../lifecycle/runner-selection.js";
+import {
+  deriveTurnRoute,
+  flowCreditsPayer,
+  resumedClaudeSessionStart,
+  type TurnPayer,
+} from "../lifecycle/runner-selection.js";
 import { createPrefixCacheStateService } from "../prefix-cache-state.js";
 import { systemUpdate } from "../system-update.js";
 import type { CompactionMediaProjectionMode, MediaInclusionDecision } from "./media-context.js";
@@ -115,6 +122,8 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
           assistantTurnId: input.currentTurnId,
           turns: input.turns,
           blocks: input.blocks,
+          payer: input.payer,
+          turnRole: input.controlMessageId !== undefined ? "compaction" : "assistant",
           ...(input.workBinding ? { workBinding: input.workBinding } : {}),
           creditedIds: requestCreditedIds,
           signal: input.signal,
@@ -347,9 +356,14 @@ export async function prepareReferenceReads(input: {
   threadId: ThreadId;
   userTurnId: string;
   assistantTurnId: string;
-  turns?: readonly Turn[];
+  turns: readonly Turn[];
   blocks: readonly Block[];
+  /** All active blocks on the branch when `blocks` is only the adopted turn's blocks. */
+  contextBlocks?: readonly Block[];
   workBinding?: ThreadWorkBinding;
+  payer?: TurnPayer | null;
+  runner?: RunnerKind;
+  turnRole?: Turn["role"];
   creditedIds: () => readonly string[] | Promise<readonly string[]>;
   signal?: AbortSignal;
 }): Promise<{ blocks: Block[]; events: OrchestratorEvent[]; evidence: ReferenceEvidence }> {
@@ -357,13 +371,51 @@ export async function prepareReferenceReads(input: {
     threadId: input.threadId,
     turnId: input.assistantTurnId,
   };
+  const model = lazyThreadModel({
+    thread: input.thread,
+    agentRevisions: input.deps.agentRevisions,
+    agentCatalog: input.deps.agentCatalog,
+    gateway: input.deps.gateway,
+  });
+  const contextBlocks = input.contextBlocks ?? input.blocks;
   const spaceInstructions = input.deps.spaceInstructions;
   const shownLookup = spaceInstructions
     ? shownInstructionsLookup(
         input.deps,
         async () => {
-          const ids = await input.creditedIds();
-          return input.turns ? loopCreditedBlockIds(input.turns, input.blocks, ids) : ids;
+          const runner =
+            input.runner ??
+            (input.deps.hostedHarness
+              ? input.deps.hostedHarness.resolveRunner({
+                  threadKind: input.thread.kind,
+                  turnRole: input.turnRole ?? "assistant",
+                  route: deriveTurnRoute(
+                    input.payer ?? flowCreditsPayer(),
+                    (await model())?.id,
+                    input.deps.modelMaker,
+                  ),
+                })
+              : LOOP_RUNNER);
+          if (runner === "claude") {
+            const sessionStartTurnId = await resumedClaudeSessionStart({
+              turns: input.turns,
+              userId: input.thread.userId as UserId,
+              repos: input.deps.repos,
+              hostedHarness: input.deps.hostedHarness,
+            });
+            return modelContextBlockIds({
+              runner: "claude",
+              turns: input.turns,
+              sessionStartTurnId,
+              blocks: contextBlocks,
+            });
+          }
+          return modelContextBlockIds({
+            runner: "loop",
+            turns: input.turns,
+            blocks: contextBlocks,
+            creditedIds: await input.creditedIds(),
+          });
         },
         correlation,
       )
@@ -374,12 +426,7 @@ export async function prepareReferenceReads(input: {
     threadId: input.threadId,
     assistantTurnId: input.assistantTurnId,
     reader: input.deps.referenceReader,
-    model: lazyThreadModel({
-      thread: input.thread,
-      agentRevisions: input.deps.agentRevisions,
-      agentCatalog: input.deps.agentCatalog,
-      gateway: input.deps.gateway,
-    }),
+    model,
     signal: input.signal,
     recordingFrontier: frontierLookup(input.deps, input.creditedIds, correlation),
     ...(spaceInstructions && shownLookup

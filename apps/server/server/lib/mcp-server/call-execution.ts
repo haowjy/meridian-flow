@@ -19,6 +19,7 @@ import {
   type DocumentEvidence,
   type ExternalTurnDelivery,
   errorResult,
+  modelContextBlockIds,
   recordStoredResult,
   type SpawnTranscript,
   shownInstructionsLookup,
@@ -146,11 +147,13 @@ export function createMcpCallExecutor(deps: McpCallExecutorDeps) {
    */
   async function hostedSessionBlockIds(scope: FlowMcpScope, thread: Thread): Promise<string[]> {
     const lineage = await loadActiveLineage(deps.threadRepos, thread, scope.turnId);
-    const start = lineage.rawPath.findIndex((turn) => turn.id === scope.sessionStartTurnId);
-    const turnIds = (start >= 0 ? lineage.rawPath.slice(start) : lineage.rawPath.slice(-1)).map(
-      (turn) => turn.id as TurnId,
-    );
-    return (await deps.blocks.listByTurnIds(turnIds)).map((block) => block.id);
+    return modelContextBlockIds({
+      runner: "claude",
+      turns: lineage.conversationPath,
+      sessionStartTurnId: scope.sessionStartTurnId,
+      fallbackToCurrentTurn: true,
+      listBlocksByTurnIds: (turnIds) => deps.blocks.listByTurnIds(turnIds),
+    });
   }
 
   async function executeRunnerCall(input: {

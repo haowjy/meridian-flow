@@ -301,6 +301,7 @@ export async function executeLoop({
           turn,
           blocks,
           existingTurns: allTurns,
+          existingBlocks: allBlocks,
           creditedIds: () => [...credited.ids(), ...blocks.map((block) => block.id)],
           signal: input.signal,
         }),

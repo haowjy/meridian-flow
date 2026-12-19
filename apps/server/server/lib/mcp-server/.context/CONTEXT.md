@@ -157,8 +157,8 @@ let runner and connected-app surfaces project it through the shared `mcpToolList
   as receipts. The harness puts the session's first turn in the token (`sessionStartTurnId`: the
   first prompt turn on a cold start, the resumed turn's `claudeSessionStartTurnId` metadata on a
   resume; the session id can't say which, since `--fork-session` mints a new one every turn), and
-  "already shown" is `frontiersIn` over the blocks of active-lineage turns from there to the
-  current turn. `executeRunnerCall` records only the shown instruction IDs, under the block id it
+  "already shown" is `frontiersIn` over the blocks of active conversation-path turns from there to the
+  current turn (same `modelContextBlockIds` rule as `@`-references and the in-app loop). `executeRunnerCall` records only the shown instruction IDs, under the block id it
   returns in `_meta` (the harness stores the `tool_result` under that id), so hosted document reads
   stay out of the loop's frontier lookups. Claude's own internal compaction is invisible to Flow,
   and an instruction file it saw stays counted until the session restarts.

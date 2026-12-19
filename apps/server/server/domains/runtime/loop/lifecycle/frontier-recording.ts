@@ -192,23 +192,74 @@ function groupByDocument(
   return out;
 }
 
-export function loopCreditedBlockIds(
-  turns: readonly Turn[],
-  blocks: readonly Block[],
-  creditedIds: readonly string[],
-): string[] {
-  const allowedTurnIds = new Set(
-    turns
-      .filter(
-        (turn) => turn.role === "compaction" || (turn.runnerKind ?? LOOP_RUNNER) === LOOP_RUNNER,
-      )
-      .map((turn) => turn.id),
-  );
-  const blockTurnById = new Map(blocks.map((block) => [block.id, block.turnId]));
-  return creditedIds.filter((id) => {
-    const turnId = blockTurnById.get(id);
-    return turnId !== undefined && allowedTurnIds.has(turnId);
-  });
+export type ModelContextScope =
+  | {
+      runner: "loop";
+      turns: readonly Turn[];
+      blocks: readonly Block[];
+      creditedIds: readonly string[];
+    }
+  | {
+      runner: "claude";
+      /** Active conversation-path turns (excluding forgotten and handed-back turns). */
+      turns: readonly Turn[];
+      /** First turn of the running Claude session, or null/undefined on a cold start. */
+      sessionStartTurnId: TurnId | null | undefined;
+      /**
+       * True on live hosted-Claude MCP calls so pre-deploy tokens without `sessionStartTurnId`
+       * degrade to the current turn (last on the path).
+       */
+      fallbackToCurrentTurn?: boolean;
+      blocks: readonly Block[];
+    }
+  | {
+      runner: "claude";
+      turns: readonly Turn[];
+      sessionStartTurnId: TurnId | null | undefined;
+      fallbackToCurrentTurn?: boolean;
+      listBlocksByTurnIds: (turnIds: readonly TurnId[]) => Promise<readonly Pick<Block, "id">[]>;
+    };
+
+/**
+ * The block IDs whose shown folder instructions are in the model's context for this turn:
+ * - `loop`: credited blocks since compaction belonging to `compaction` or `loop` turns.
+ * - `claude`: blocks on the active conversation path from `sessionStartTurnId` onward (empty on a
+ *   cold start).
+ */
+export async function modelContextBlockIds(scope: ModelContextScope): Promise<string[]> {
+  if (scope.runner === "loop") {
+    const allowedTurnIds = new Set(
+      scope.turns
+        .filter(
+          (turn) => turn.role === "compaction" || (turn.runnerKind ?? LOOP_RUNNER) === LOOP_RUNNER,
+        )
+        .map((turn) => turn.id),
+    );
+    const blockTurnById = new Map(scope.blocks.map((block) => [block.id, block.turnId]));
+    return scope.creditedIds.filter((id) => {
+      const turnId = blockTurnById.get(id);
+      return turnId !== undefined && allowedTurnIds.has(turnId);
+    });
+  }
+
+  const start = scope.sessionStartTurnId
+    ? scope.turns.findIndex((turn) => turn.id === scope.sessionStartTurnId)
+    : -1;
+  const sessionTurns =
+    start >= 0
+      ? scope.turns.slice(start)
+      : scope.fallbackToCurrentTurn
+        ? scope.turns.slice(-1)
+        : [];
+  if (sessionTurns.length === 0) return [];
+  const turnIds = sessionTurns.map((turn) => turn.id as TurnId);
+  if ("blocks" in scope) {
+    const allowedTurnIds = new Set<string>(turnIds);
+    return scope.blocks
+      .filter((block) => allowedTurnIds.has(block.turnId))
+      .map((block) => block.id);
+  }
+  return (await scope.listBlocksByTurnIds(turnIds)).map((block) => block.id);
 }
 
 const INSTRUCTION_ROOM_PREFIX = "instructions:";

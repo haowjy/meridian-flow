@@ -10,9 +10,10 @@ export interface FlowMcpScope {
   turnId: TurnId;
   /**
    * Hosted Claude: the first turn of the running Claude session on this branch. What tool
-   * results showed before it reached the model only as receipts.
+   * results showed before it reached the model only as receipts. Optional because tokens minted
+   * before deploy lack it; missing falls back to the current turn (may re-show a file once).
    */
-  sessionStartTurnId: TurnId;
+  sessionStartTurnId?: TurnId;
   workBinding?: ThreadWorkBinding;
 }
 

@@ -245,3 +245,20 @@ export async function runnerStartFor(
     isSessionSuperseded: () => superseded,
   });
 }
+
+export async function resumedClaudeSessionStart(input: {
+  turns: readonly Turn[];
+  userId: UserId;
+  repos: { turns: Pick<TurnRepository, "hasSessionBeyond"> };
+  hostedHarness?: { hasSession(writerId: UserId, sessionId: string): Promise<boolean> };
+}): Promise<TurnId | null> {
+  if (!input.hostedHarness) return null;
+  const startDecision = await runnerStartFor(input.turns, "claude", input.repos);
+  if (startDecision.mode !== "resume" || !startDecision.sessionId) return null;
+  if (!(await input.hostedHarness.hasSession(input.userId, startDecision.sessionId))) {
+    return null;
+  }
+  return readClaudeSessionStart(
+    input.turns.find((turn) => turn.id === startDecision.throughTurnId),
+  );
+}

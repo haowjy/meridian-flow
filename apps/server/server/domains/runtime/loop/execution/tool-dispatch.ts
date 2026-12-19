@@ -32,7 +32,7 @@ import {
   type FrontierRecordingDeps,
   frontierLookup,
   frontierLookupMany,
-  loopCreditedBlockIds,
+  modelContextBlockIds,
   recordStoredResult,
   shownInstructionsLookup,
   shownLookup,
@@ -343,7 +343,13 @@ export async function dispatchToolCall(
                 },
                 shownInstructionsLookup(
                   deps,
-                  () => loopCreditedBlockIds(ctx.allTurns, ctx.allBlocks, ctx.credited.ids()),
+                  () =>
+                    modelContextBlockIds({
+                      runner: "loop",
+                      turns: ctx.allTurns,
+                      blocks: ctx.allBlocks,
+                      creditedIds: ctx.credited.ids(),
+                    }),
                   correlation,
                 ),
               ),
