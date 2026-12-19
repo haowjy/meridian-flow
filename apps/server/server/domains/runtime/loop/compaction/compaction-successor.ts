@@ -35,7 +35,6 @@ import {
   composeLivePromptBake,
 } from "../prompt/turn-context-assembly.js";
 import { type RunLoopInput, UnsettledPlaceholderError } from "../run-turn-port.js";
-import { systemUpdate } from "../system-update.js";
 import { queryCompactionRevisions } from "./compaction-revisions.js";
 import {
   type CompactionDecision,
@@ -177,7 +176,7 @@ async function reshowImportantFiles(args: {
               new Set(candidateIds.filter((id) => epochShownIds.has(id))),
           });
           if (attached.instructions.length > 0) {
-            instructionsText = systemUpdate(formatFolderInstructionsSection(attached.instructions));
+            instructionsText = formatFolderInstructionsSection(attached.instructions);
           }
           seenInstructionIds = attached.seenIds;
         }
