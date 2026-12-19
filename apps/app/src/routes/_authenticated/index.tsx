@@ -1,11 +1,15 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { isOptimisticallyOnboarded } from "@/client/account/onboarding-state";
+import { awaitActiveOnboardingCompletion } from "@/client/query/project-commands";
 import { ProjectLibrary } from "@/features/home/ProjectLibrary";
 
 export const Route = createFileRoute("/_authenticated/")({
   loader: async ({ parentMatchPromise }) => {
     const { user } = (await parentMatchPromise).loaderData ?? {};
-    if (user && user.onboardedAt === null && !isOptimisticallyOnboarded(user.userId)) {
+    if (
+      user &&
+      user.onboardedAt === null &&
+      !(await awaitActiveOnboardingCompletion(user.userId))
+    ) {
       throw redirect({ to: "/welcome", replace: true });
     }
   },

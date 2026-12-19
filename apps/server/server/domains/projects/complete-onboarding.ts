@@ -7,6 +7,7 @@ import {
   onboardingTemplateFor,
   renderFilename,
   sourceAddress,
+  titleFromOnboardingIdea,
 } from "@meridian/contracts/protocol";
 import type { DocumentId, ProjectId, UserId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
@@ -19,34 +20,8 @@ import type { CreateProjectWithTemplateInput } from "./create-project.js";
 import type { UserRepository } from "./ports/user-repository.js";
 
 const AGENTS_MD_PATH = "AGENTS.md";
-const MAX_TITLE_WORDS = 6;
-const MAX_TITLE_LENGTH = 60;
-
-export function titleFromOnboardingIdea(idea: string | null | undefined): string {
-  const normalized = idea?.replace(/\s+/g, " ").trim() ?? "";
-  if (!normalized) return "Untitled";
-
-  const words = normalized.split(" ");
-  const chosen: string[] = [];
-  let length = 0;
-  for (const word of words) {
-    if (chosen.length >= MAX_TITLE_WORDS) break;
-    const nextLength = length === 0 ? word.length : length + 1 + word.length;
-    if (chosen.length > 0 && nextLength > MAX_TITLE_LENGTH) break;
-    chosen.push(word);
-    length = nextLength;
-  }
-
-  let title = chosen.join(" ");
-  if (title.length > MAX_TITLE_LENGTH) {
-    title = title.slice(0, MAX_TITLE_LENGTH).trimEnd();
-  }
-  const truncated = chosen.length < words.length || title.length < normalized.length;
-  if (truncated) {
-    title = title.replace(/[,;:.!?\-–—]+$/u, "").trimEnd();
-  }
-  return title || "Untitled";
-}
+const ONBOARDING_START_MARKER = "<!-- From Meridian welcome -->";
+const ONBOARDING_END_MARKER = "<!-- End Meridian welcome -->";
 
 function cleanAnswer(value: string | null | undefined): string | null {
   const trimmed = value?.trim();
@@ -75,40 +50,56 @@ export function renderAboutMeSection(answers: OnboardingAnswers): string | null 
   if (workingStyle) lines.push(`- How I work: ${workingStyle}`);
   if (helpWanted.length > 0) lines.push(`- Where I want help: ${helpWanted.join(", ")}`);
   if (lines.length === 0) return null;
-  return `## About me\n\n${lines.join("\n")}`;
+  return `${ONBOARDING_START_MARKER}\n\n${lines.join("\n")}\n\n${ONBOARDING_END_MARKER}`;
 }
 
-export function upsertAboutMeSection(existingMarkdown: string, sectionMarkdown: string): string {
+export function upsertAboutMeSection(existingMarkdown: string, aboutMeBlock: string): string {
   const lines = existingMarkdown.split(/\r?\n/);
-  let start = -1;
-  let headingLevel = 2;
 
+  const markerStart = lines.findIndex((line) => line.trim() === ONBOARDING_START_MARKER);
+  if (markerStart !== -1) {
+    const markerEnd = lines.findIndex(
+      (line, index) => index > markerStart && line.trim() === ONBOARDING_END_MARKER,
+    );
+    if (markerEnd !== -1) {
+      const before = lines.slice(0, markerStart).join("\n").trimEnd();
+      const after = lines
+        .slice(markerEnd + 1)
+        .join("\n")
+        .trimStart();
+      return `${[before, aboutMeBlock, after].filter(Boolean).join("\n\n")}\n`;
+    }
+  }
+
+  let headingStart = -1;
+  let headingLevel = 2;
   for (let i = 0; i < lines.length; i++) {
     const match = lines[i]?.match(/^(#{1,6})\s+about\s+me\s*$/i);
     if (match) {
-      start = i;
+      headingStart = i;
       headingLevel = match[1]?.length ?? 2;
       break;
     }
   }
 
-  if (start === -1) {
+  if (headingStart === -1) {
+    const section = `## About me\n\n${aboutMeBlock}`;
     const trimmed = existingMarkdown.trimEnd();
-    return trimmed ? `${trimmed}\n\n${sectionMarkdown}\n` : `${sectionMarkdown}\n`;
+    return trimmed ? `${trimmed}\n\n${section}\n` : `${section}\n`;
   }
 
-  let end = lines.length;
-  for (let i = start + 1; i < lines.length; i++) {
+  let sectionEnd = lines.length;
+  for (let i = headingStart + 1; i < lines.length; i++) {
     const heading = lines[i]?.match(/^(#{1,6})\s+/);
     if (heading && (heading[1]?.length ?? 0) <= headingLevel) {
-      end = i;
+      sectionEnd = i;
       break;
     }
   }
 
-  const before = lines.slice(0, start).join("\n").trimEnd();
-  const after = lines.slice(end).join("\n").trimStart();
-  return `${[before, sectionMarkdown, after].filter(Boolean).join("\n\n")}\n`;
+  const before = lines.slice(0, sectionEnd).join("\n").trimEnd();
+  const after = lines.slice(sectionEnd).join("\n").trimStart();
+  return `${[before, aboutMeBlock, after].filter(Boolean).join("\n\n")}\n`;
 }
 
 export function renderSpaceOnboardingSection(answers: OnboardingAnswers): string | null {

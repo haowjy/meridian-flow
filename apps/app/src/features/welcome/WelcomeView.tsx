@@ -1,34 +1,41 @@
 import { plural, t } from "@lingui/core/macro";
-import { ONBOARDING_OPEN_PROMPT, onboardingTemplateFor } from "@meridian/contracts/protocol";
-import { type AskAnswer, NO_OVERRIDES, type QuestionAnswer } from "@meridian/contracts/threads";
+import {
+  ONBOARDING_OPEN_PROMPT,
+  ONBOARDING_QUESTIONS,
+  onboardingTemplateFor,
+  titleFromOnboardingIdea,
+} from "@meridian/contracts/protocol";
+import { NO_OVERRIDES, type QuestionAnswer } from "@meridian/contracts/threads";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
 import { UploadCloud } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAccountId } from "@/client/account/account-context";
-import { markOptimisticallyOnboarded } from "@/client/account/onboarding-state";
 import {
   type ComposerSubmitEnvelope,
   plainComposerDoc,
   serializeComposerText,
 } from "@/client/chat-submissions/composer-document";
+import { retireChatSubmission } from "@/client/chat-submissions/index";
+import { retryChatSubmission } from "@/client/chat-submissions/owner";
 import { useCommandDriver } from "@/client/commands/driver-context";
 import { submitCommand } from "@/client/commands/submit";
 import {
+  clearOnboardingHandoff,
   ONBOARDING_COMPLETE_KIND,
   type OnboardingCompleteBody,
   pendingProject,
   projectLane,
+  registerOnboardingHandoff,
 } from "@/client/query/project-commands";
 import { projectQueryKeys } from "@/client/query/project-query-keys";
 import { useThreadActions } from "@/client/stores";
-import { notifyFailure } from "@/components/app/failure-toast";
 import { MeridianMark } from "@/components/app/MeridianMark";
 import { Button } from "@/components/ui/button";
 import { AccountMenu } from "@/features/account/AccountMenu";
-import { AskReceiptView } from "@/features/chat/ask/AskReceipt";
+import { AskAnswersView } from "@/features/chat/ask/AskReceipt";
 import {
-  AskTakeover,
+  AskQuestionCard,
   type QuestionDraft,
   type QuestionEntry,
 } from "@/features/chat/ask/AskTakeover";
@@ -45,13 +52,18 @@ import {
   WelcomeUploadCard,
 } from "./WelcomeUploadCard";
 import {
-  answersToOnboardingAnswers,
+  answersFromEntries,
+  beginEditingQuestion,
   clearWelcomeDraft,
+  commitQuestionStep,
+  completeQuestions,
+  completeUploadStep,
+  entriesToOnboardingAnswers,
   initialWelcomeState,
-  isUnderwayAnswer,
+  isUnderwayEntries,
   readWelcomeDraft,
-  titleFromOnboardingIdea,
-  WELCOME_OPEN_ASK,
+  reopenUploadStep,
+  updateQuestionDraft,
   type WelcomeDraftState,
   writeWelcomeDraft,
 } from "./welcome-state";
@@ -107,83 +119,40 @@ export function WelcomeView() {
     [accountId],
   );
 
-  // Changing an earlier answer returns the writer to where they were, not through every later question
-  const changingRef = useRef<{ index: number; returnTo: number; from: WelcomeDraftState } | null>(
-    null,
-  );
-
-  const finishQuestions = useCallback(
-    (current: WelcomeDraftState, draft: QuestionDraft, answers: readonly QuestionAnswer[]) => {
-      const underway = isUnderwayAnswer(answers);
-      const settledUploads =
-        current.stage === "idea" && isUnderwayAnswer(current.answers) && underway;
-      return {
-        ...current,
-        draft,
-        answers,
-        stage: underway && !settledUploads ? ("upload" as const) : ("idea" as const),
-      };
-    },
-    [],
-  );
-
   const handleDraftChange = useCallback(
     (nextDraft: QuestionDraft) => {
-      const changing = changingRef.current;
-      if (changing && nextDraft.step !== changing.index) {
-        changingRef.current = null;
-        if (nextDraft.step > changing.index) {
-          if (changing.returnTo >= QUESTION_COUNT) {
-            const answers = nextDraft.entries.map(entryAnswer);
-            updateState(() =>
-              finishQuestions(changing.from, { ...nextDraft, step: QUESTION_COUNT - 1 }, answers),
-            );
-            return;
-          }
-          updateState((current) => ({
-            ...current,
-            draft: { ...nextDraft, step: Math.max(nextDraft.step, changing.returnTo) },
-          }));
-          return;
-        }
-      }
-      updateState((current) => ({ ...current, draft: nextDraft }));
+      updateState((current) => updateQuestionDraft(current, nextDraft));
     },
-    [finishQuestions, updateState],
+    [updateState],
   );
 
-  const handleAskAnswer = useCallback(
-    (answer: AskAnswer, sent?: QuestionDraft) => {
-      if (answer.kind !== "answers") return;
-      const from = changingRef.current?.from;
-      changingRef.current = null;
-      updateState((current) =>
-        finishQuestions(from ?? current, sent ?? current.draft, answer.answers),
-      );
+  const handleStepCommit = useCallback(
+    (step: number, _answer: QuestionAnswer, nextEntries: readonly QuestionEntry[]) => {
+      updateState((current) => commitQuestionStep(current, step, nextEntries));
     },
-    [finishQuestions, updateState],
+    [updateState],
+  );
+
+  const handleQuestionsComplete = useCallback(
+    (_answers: readonly QuestionAnswer[], sent: QuestionDraft) => {
+      updateState((current) => completeQuestions(current, sent.entries));
+    },
+    [updateState],
   );
 
   const handleChangeAnswer = useCallback(
     (index: number) => {
-      updateState((current) => {
-        changingRef.current = {
-          index,
-          returnTo: current.stage === "questions" ? current.draft.step : QUESTION_COUNT,
-          from: current,
-        };
-        return { ...current, stage: "questions", draft: { ...current.draft, step: index } };
-      });
+      updateState((current) => beginEditingQuestion(current, index));
     },
     [updateState],
   );
 
   const handleUploadContinue = useCallback(() => {
-    updateState((current) => ({ ...current, stage: "idea" }));
+    updateState(completeUploadStep);
   }, [updateState]);
 
   const handleReopenUploads = useCallback(() => {
-    updateState((current) => ({ ...current, stage: "upload" }));
+    updateState(reopenUploadStep);
   }, [updateState]);
 
   const handleAddUploads = useCallback((added: readonly StagedUploadItem[]) => {
@@ -198,17 +167,17 @@ export function WelcomeView() {
     async (envelope: ComposerSubmitEnvelope): Promise<boolean> => {
       if (submittingRef.current) return false;
       if (!driver) {
-        notifyFailure({ key: "welcome-start", title: t`Couldn't create` });
         return false;
       }
       submittingRef.current = true;
       setSubmitting(true);
 
-      const answers = state.answers ? answersToOnboardingAnswers(state.answers) : {};
+      const answers = entriesToOnboardingAnswers(state.entries, state.progress);
       const idea = envelope.text.trim();
       const projectId = crypto.randomUUID();
       const title = titleFromOnboardingIdea(idea);
       const template = onboardingTemplateFor(answers.kindOfWork);
+      const uploadsSnapshot = [...stagedUploads];
       const body: OnboardingCompleteBody = {
         id: projectId,
         title,
@@ -217,6 +186,48 @@ export function WelcomeView() {
         idea: idea || null,
       };
 
+      const sent =
+        idea.length > 0
+          ? sendProjectChat({
+              accountId,
+              projectId,
+              text: envelope.text,
+              blocks: envelope.blocks,
+              references: envelope.references,
+              submissionId: envelope.submissionId,
+              draft: envelope.draft,
+              activatedSkillSlugs: envelope.activatedSkillSlugs,
+              agent: null,
+              overrides: NO_OVERRIDES,
+              workId: null,
+              draftId: null,
+              draftScope: { kind: "new-chat", id: projectId },
+              threadActions,
+            })
+          : null;
+
+      if (idea.length > 0 && !sent) {
+        submittingRef.current = false;
+        setSubmitting(false);
+        return false;
+      }
+
+      registerOnboardingHandoff(projectId, {
+        onSettled: () => {
+          if (importCoordinator && uploadsSnapshot.length > 0) {
+            startStagedOnboardingImports(importCoordinator, projectId, template, uploadsSnapshot);
+          }
+          if (sent) {
+            retryChatSubmission(accountId, sent.threadId, envelope.submissionId);
+          }
+        },
+        onDiscard: () => {
+          if (sent) {
+            retireChatSubmission(accountId, envelope.submissionId);
+          }
+        },
+      });
+
       try {
         const record = await submitCommand(driver, {
           kind: ONBOARDING_COMPLETE_KIND,
@@ -224,63 +235,30 @@ export function WelcomeView() {
           body,
         });
         if (!record) {
+          clearOnboardingHandoff(projectId);
+          if (sent) retireChatSubmission(accountId, envelope.submissionId);
           submittingRef.current = false;
           setSubmitting(false);
-          notifyFailure({ key: "welcome-start", title: t`Couldn't create` });
           return false;
         }
 
-        markOptimisticallyOnboarded(accountId);
         queryClient.setQueryData(projectQueryKeys.detail(projectId), pendingProject(body));
         clearWelcomeDraft(accountId);
 
-        if (importCoordinator && stagedUploads.length > 0) {
-          void startStagedOnboardingImports(importCoordinator, projectId, template, stagedUploads);
-        }
-
-        if (idea.length > 0) {
-          const sent = sendProjectChat({
-            accountId,
+        void router.navigate({
+          to: "/spaces/$projectId/$",
+          params: {
             projectId,
-            text: envelope.text,
-            blocks: envelope.blocks,
-            references: envelope.references,
-            submissionId: envelope.submissionId,
-            draft: envelope.draft,
-            activatedSkillSlugs: envelope.activatedSkillSlugs,
-            agent: null,
-            overrides: NO_OVERRIDES,
-            workId: null,
-            draftId: null,
-            draftScope: { kind: "new-chat", id: projectId },
-            threadActions,
-            selectChat: (threadId) => {
-              void router.navigate({
-                to: "/spaces/$projectId/$",
-                params: { projectId, _splat: `chats/${threadId}` },
-                replace: true,
-              });
-            },
-          });
-          if (!sent) {
-            void router.navigate({
-              to: "/spaces/$projectId/$",
-              params: { projectId, _splat: "chats" },
-              replace: true,
-            });
-          }
-        } else {
-          void router.navigate({
-            to: "/spaces/$projectId/$",
-            params: { projectId, _splat: "chats" },
-            replace: true,
-          });
-        }
+            _splat: sent ? `chats/${sent.threadId}` : "chats",
+          },
+          replace: true,
+        });
         return true;
       } catch {
+        clearOnboardingHandoff(projectId);
+        if (sent) retireChatSubmission(accountId, envelope.submissionId);
         submittingRef.current = false;
         setSubmitting(false);
-        notifyFailure({ key: "welcome-start", title: t`Couldn't create` });
         return false;
       }
     },
@@ -291,12 +269,13 @@ export function WelcomeView() {
       queryClient,
       router,
       stagedUploads,
-      state.answers,
+      state.entries,
+      state.progress,
       threadActions,
     ],
   );
 
-  const underway = isUnderwayAnswer(state.answers);
+  const underway = isUnderwayEntries(state.entries, state.progress);
 
   return (
     <div className="flex h-full flex-col bg-chrome text-foreground">
@@ -323,16 +302,16 @@ export function WelcomeView() {
                 ariaLabel={t`Tell Meridian about your story`}
                 allowEmptySubmit
                 submitLabel={t`Start`}
-                submitDisabled={submitting || state.stage !== "idea"}
+                submitDisabled={submitting || state.stage !== "idea" || state.editing !== null}
                 busy={submitting}
                 takeover={
-                  state.stage === "questions" ? (
-                    <AskTakeover
-                      open={WELCOME_OPEN_ASK}
-                      draft={state.draft}
+                  state.editing !== null ? (
+                    <AskQuestionCard
+                      questions={ONBOARDING_QUESTIONS}
+                      draft={{ step: state.editing, entries: state.entries }}
                       onDraftChange={handleDraftChange}
-                      onAnswer={handleAskAnswer}
-                      onSettle={() => {}}
+                      onStepCommit={handleStepCommit}
+                      onComplete={handleQuestionsComplete}
                       hideSkipAll
                     />
                   ) : state.stage === "upload" ? (
@@ -368,14 +347,6 @@ export function WelcomeView() {
   );
 }
 
-const QUESTION_COUNT = WELCOME_OPEN_ASK.ask.payload.questions.length;
-
-function entryAnswer(entry: QuestionEntry): QuestionAnswer {
-  if (entry.choice) return entry.choice;
-  const words = entry.words.trim();
-  return words ? { kind: "text", text: words } : { kind: "skipped" };
-}
-
 function WelcomeTranscript({
   state,
   underway,
@@ -396,7 +367,9 @@ function WelcomeTranscript({
     const node = scrollRef.current;
     if (!node) return;
     node.scrollTo({ top: node.scrollHeight, behavior: "smooth" });
-  }, [state.stage, state.draft.step, stagedUploads.length]);
+  }, [state.stage, state.progress, state.editing, stagedUploads.length]);
+
+  const showUploadReceipt = state.stage === "idea" && (underway || stagedUploads.length > 0);
 
   return (
     <div ref={scrollRef} className="app-scroll min-h-0 flex-1">
@@ -411,40 +384,17 @@ function WelcomeTranscript({
             </Markdown>
           </div>
 
-          {state.stage === "questions" && state.draft.step > 0 ? (
-            <AskReceiptView
-              key={`answered-${state.draft.step}`}
+          {state.progress > 0 ? (
+            <AskAnswersView
+              key={`answered-${state.progress}`}
+              questions={ONBOARDING_QUESTIONS.slice(0, state.progress)}
+              answers={answersFromEntries(state.entries, state.progress)}
               defaultOpen
               onChange={onChangeAnswer}
-              receipt={{
-                ask: {
-                  ...WELCOME_OPEN_ASK.ask,
-                  payload: {
-                    questions: WELCOME_OPEN_ASK.ask.payload.questions.slice(0, state.draft.step),
-                  },
-                },
-                resolution: {
-                  kind: "answers",
-                  answers: state.draft.entries.slice(0, state.draft.step).map(entryAnswer),
-                },
-                pending: false,
-              }}
             />
           ) : null}
 
-          {state.stage === "questions" ? null : state.answers ? (
-            <AskReceiptView
-              defaultOpen
-              onChange={onChangeAnswer}
-              receipt={{
-                ask: WELCOME_OPEN_ASK.ask,
-                resolution: { kind: "answers", answers: [...state.answers] },
-                pending: false,
-              }}
-            />
-          ) : null}
-
-          {state.stage === "idea" && underway ? (
+          {showUploadReceipt ? (
             <div
               className="flex min-w-0 items-center gap-[var(--chat-space-inline)] text-sm"
               data-welcome-upload-receipt=""

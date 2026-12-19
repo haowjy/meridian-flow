@@ -10,7 +10,6 @@ import {
 import type { QueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 
-import { markOptimisticallyOnboarded } from "@/client/account/onboarding-state";
 import type { CommandDomain } from "@/client/commands/driver-context";
 import { useCommandDriver } from "@/client/commands/driver-context";
 import { upsertProjectInList } from "./project-list-cache";
@@ -117,6 +116,28 @@ type AccountJournal = { driver: CommandDriver; opened: Promise<void> };
 const journals = new Map<string, AccountJournal>();
 let mountedAccount: string | null = null;
 
+export type OnboardingHandoff = {
+  onSettled: () => void;
+  onDiscard?: () => void;
+};
+
+const onboardingHandoffs = new Map<string, OnboardingHandoff>();
+
+export function registerOnboardingHandoff(projectId: string, handoff: OnboardingHandoff): void {
+  onboardingHandoffs.set(projectId, handoff);
+}
+
+export function clearOnboardingHandoff(projectId: string): void {
+  onboardingHandoffs.delete(projectId);
+}
+
+export function discardOnboardingHandoff(projectId: string): void {
+  const handoff = onboardingHandoffs.get(projectId);
+  if (!handoff) return;
+  onboardingHandoffs.delete(projectId);
+  handoff.onDiscard?.();
+}
+
 function pendingCreationIn(
   accountId: string | null,
   projectId: string,
@@ -128,60 +149,74 @@ function pendingCreationIn(
 export const readPendingProjectCreation = (projectId: string) =>
   pendingCreationIn(mountedAccount, projectId);
 
-export async function awaitPendingProjectCreation(
-  accountId: string,
-  projectId: string,
-): Promise<ProjectCreation | undefined> {
+async function openJournal(accountId: string | null): Promise<CommandDriver | undefined> {
+  if (accountId === null) return undefined;
   const journal = journals.get(accountId);
   // The account layout opens the journal; with no layout mounted, waiting would block the load that mounts it.
   if (!journal) return undefined;
   await journal.opened;
-  return pendingCreationIn(accountId, projectId);
+  return journal.driver;
+}
+
+export async function awaitPendingProjectCreation(
+  accountId: string,
+  projectId: string,
+): Promise<ProjectCreation | undefined> {
+  const driver = await openJournal(accountId);
+  return driver ? unsettledProjectCreation(driver.getSnapshot().records, projectId) : undefined;
+}
+
+export async function awaitActiveOnboardingCompletion(accountId: string): Promise<boolean> {
+  const driver = await openJournal(accountId);
+  if (!driver) return false;
+  return driver
+    .getSnapshot()
+    .records.some(
+      (record) =>
+        record.kind === ONBOARDING_COMPLETE_KIND &&
+        (record.state === "sending" || record.state === "done"),
+    );
+}
+
+function raceAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) {
+    return Promise.reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (error) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      },
+    );
+  });
 }
 
 export async function waitForProjectCreation(
   projectId: string,
   signal?: AbortSignal,
 ): Promise<Project | null> {
-  if (signal?.aborted) {
-    throw signal.reason ?? new DOMException("Aborted", "AbortError");
-  }
-  const driver = mountedAccount === null ? undefined : journals.get(mountedAccount)?.driver;
+  const driver = await raceAbort(openJournal(mountedAccount), signal);
   if (!driver) return null;
   const current = projectCreationFor(driver.getSnapshot().records, projectId);
   if (!current || current.state === "done") return current?.project ?? null;
   if (current.state === "never") {
     throw new Error(current.code ?? "Project creation failed");
   }
-  return new Promise<Project | null>((resolve, reject) => {
-    const check = () => {
-      const next = projectCreationFor(driver.getSnapshot().records, projectId);
-      if (!next || next.state === "done") {
-        cleanup();
-        resolve(next?.project ?? null);
-        return true;
-      }
-      if (next.state === "never") {
-        cleanup();
-        reject(new Error(next.code ?? "Project creation failed"));
-        return true;
-      }
-      return false;
-    };
-    const onAbort = () => {
-      cleanup();
-      reject(signal?.reason ?? new DOMException("Aborted", "AbortError"));
-    };
-    const unsubscribe = driver.subscribe(() => {
-      check();
-    });
-    const cleanup = () => {
-      unsubscribe();
-      signal?.removeEventListener("abort", onAbort);
-    };
-    signal?.addEventListener("abort", onAbort, { once: true });
-    check();
-  });
+  const settled = await raceAbort(driver.whenSettled(current.recordId), signal);
+  if (!settled) return null;
+  const creation = projectCreationOf(settled);
+  if (creation?.state === "never") {
+    throw new Error(creation.code ?? "Project creation failed");
+  }
+  return creation?.project ?? null;
 }
 
 export const projectProjectTitles = <Item extends Project>(
@@ -208,7 +243,10 @@ export function useRenameProject(projectId: string): (title: string) => Promise<
   );
 }
 
-export function projectDomain(client: QueryClient): CommandDomain {
+export function projectDomain(
+  client: QueryClient,
+  options?: { onOnboardingSettled?: () => void },
+): CommandDomain {
   let bound: CommandDriver | null = null;
   const settleCreatedProject = (record: CommandRecord) => {
     const creation = projectCreationOf(record);
@@ -252,11 +290,14 @@ export function projectDomain(client: QueryClient): CommandDomain {
         };
       },
       onSettled: (record) => {
-        if (record.state === "done") {
-          const { userId } = record.body as OnboardingCompleteBody;
-          markOptimisticallyOnboarded(userId);
-        }
         settleCreatedProject(record);
+        if (record.state !== "done") return;
+        options?.onOnboardingSettled?.();
+        const { id } = record.body as OnboardingCompleteBody;
+        const handoff = onboardingHandoffs.get(id);
+        if (!handoff) return;
+        onboardingHandoffs.delete(id);
+        handoff.onSettled();
       },
     },
     [PROJECT_RENAME_KIND]: {
@@ -285,7 +326,10 @@ export function projectDomain(client: QueryClient): CommandDomain {
         if (bound === driver) bound = null;
         if (journals.get(accountId)?.driver !== driver) return;
         journals.delete(accountId);
-        if (mountedAccount === accountId) mountedAccount = null;
+        if (mountedAccount === accountId) {
+          mountedAccount = null;
+          onboardingHandoffs.clear();
+        }
       };
     },
   };

@@ -6,7 +6,9 @@ import { useAccountId } from "@/client/account/account-context";
 import { useCommandDriver, useCommands } from "@/client/commands/driver-context";
 import { submitCommand } from "@/client/commands/submit";
 import {
+  discardOnboardingHandoff,
   isProjectCreateKind,
+  ONBOARDING_COMPLETE_KIND,
   PROJECT_CREATE_KIND,
   type ProjectCreateBody,
   pendingProject,
@@ -84,6 +86,7 @@ export function useProjectCreationState(projectId: string): ProjectCreationState
   }, [driver, creation]);
   const discard = useCallback(() => {
     if (!driver || creation?.state !== "never") return;
+    discardOnboardingHandoff(projectId);
     client.removeQueries({ queryKey: projectQueryKeys.detail(projectId), exact: true });
     void driver.dismiss(creation.recordId);
   }, [client, driver, creation, projectId]);
@@ -102,7 +105,11 @@ export function useProjectCreationState(projectId: string): ProjectCreationState
   };
 }
 
-export function useSettleConfirmedCreation(projectId: string, hasRouteData: boolean): void {
+export function useSettleConfirmedCreation(
+  projectId: string,
+  hasRouteData: boolean,
+  accountOnboarded = true,
+): void {
   const driver = useCommandDriver();
   const router = useRouter();
   const records = useCommands();
@@ -117,9 +124,10 @@ export function useSettleConfirmedCreation(projectId: string, hasRouteData: bool
       (record) =>
         isProjectCreateKind(record.kind) &&
         (record.body as ProjectCreateBody).id === projectId &&
-        record.state === "done",
+        record.state === "done" &&
+        (record.kind !== ONBOARDING_COMPLETE_KIND || accountOnboarded),
     );
-  }, [confirmed, driver, hasRouteData, projectId, router]);
+  }, [accountOnboarded, confirmed, driver, hasRouteData, projectId, router]);
 }
 
 /**

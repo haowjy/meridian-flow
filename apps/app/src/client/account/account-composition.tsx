@@ -1,4 +1,5 @@
 import type { AccountSettings } from "@meridian/contracts/protocol";
+import { useRouter } from "@tanstack/react-router";
 import {
   type ReactNode,
   useCallback,
@@ -82,6 +83,7 @@ export function AccountComposition({
 
 function AccountCommandDriver({ children }: { children: ReactNode }) {
   const registry = useDocumentSessionRegistry();
+  const router = useRouter();
   return (
     <CommandDriverProvider
       domains={(client) =>
@@ -89,7 +91,10 @@ function AccountCommandDriver({ children }: { children: ReactNode }) {
           workDomain(client),
           agentCommandDomain(client, registry),
 
-          projectDomain(client),
+          projectDomain(client, {
+            onOnboardingSettled: () =>
+              void router.invalidate({ filter: (match) => match.routeId === "/_authenticated" }),
+          }),
           threadOverridesDomain(client),
           chatCommandDomain(client),
           draftCommandsDomain(client),

@@ -21,7 +21,6 @@ export {
   completeOnboarding,
   renderAboutMeSection,
   renderSpaceOnboardingSection,
-  titleFromOnboardingIdea,
   upsertAboutMeSection,
 } from "./complete-onboarding.js";
 export {

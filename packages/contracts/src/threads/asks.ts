@@ -75,6 +75,8 @@ const threadAskIdentitySchema = z.object({
 
 export const threadAskSchema = z.intersection(threadAskIdentitySchema, askLifecycleSchema);
 
+export type AskOption = z.infer<typeof askOptionSchema>;
+export type AskQuestion = z.infer<typeof askQuestionSchema>;
 export type QuestionAskPayload = z.infer<typeof questionAskPayloadSchema>;
 export type AskResolution = z.infer<typeof askResolutionSchema>;
 export type AskStatus = z.infer<typeof askLifecycleSchema>["status"];

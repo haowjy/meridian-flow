@@ -3,8 +3,10 @@ import type { ProjectId, UserId } from "../ids.js";
 import type { ProjectDto, ProjectTemplate } from "../projects/index.js";
 
 export type OnboardingQuestionOption = {
+  readonly id: string;
   readonly label: string;
   readonly description?: string;
+  readonly template?: ProjectTemplate;
 };
 
 export type OnboardingQuestion = {
@@ -19,36 +21,39 @@ export const ONBOARDING_QUESTIONS = [
     id: "experience",
     question: "Have you written before?",
     options: [
-      { label: "Not yet" },
-      { label: "For myself" },
-      { label: "I publish (online, a serial or books)" },
-      { label: "It's my job" },
+      { id: "not_yet", label: "Not yet" },
+      { id: "for_myself", label: "For myself" },
+      { id: "publish", label: "I publish (online, a serial or books)" },
+      { id: "job", label: "It's my job" },
     ],
   },
   {
     id: "kindOfWork",
     question: "What are you working on?",
     options: [
-      { label: "A novel" },
-      { label: "A web serial" },
-      { label: "Short stories" },
-      { label: "A world or setting" },
-      { label: "A script" },
-      { label: "Non-fiction" },
+      { id: "novel", label: "A novel", template: "book" },
+      { id: "web_serial", label: "A web serial", template: "book" },
+      { id: "short_stories", label: "Short stories", template: "book" },
+      { id: "world", label: "A world or setting", template: "world" },
+      { id: "script", label: "A script", template: "script" },
+      { id: "non_fiction", label: "Non-fiction", template: "article" },
     ],
   },
   {
     id: "stage",
     question: "Is it new or underway?",
-    options: [{ label: "Starting fresh" }, { label: "Already underway" }],
+    options: [
+      { id: "fresh", label: "Starting fresh" },
+      { id: "underway", label: "Already underway" },
+    ],
   },
   {
     id: "workingStyle",
     question: "How do you like to work?",
     options: [
-      { label: "Plan it out first" },
-      { label: "Find it as I go" },
-      { label: "Some of both" },
+      { id: "plan", label: "Plan it out first" },
+      { id: "pantser", label: "Find it as I go" },
+      { id: "both", label: "Some of both" },
     ],
   },
   {
@@ -56,11 +61,11 @@ export const ONBOARDING_QUESTIONS = [
     question: "Where would you like help?",
     multiSelect: true,
     options: [
-      { label: "Ideas and plotting" },
-      { label: "Drafting" },
-      { label: "Revising" },
-      { label: "Keeping the world straight" },
-      { label: "Honest feedback" },
+      { id: "ideas", label: "Ideas and plotting" },
+      { id: "drafting", label: "Drafting" },
+      { id: "revising", label: "Revising" },
+      { id: "worldbuilding", label: "Keeping the world straight" },
+      { id: "feedback", label: "Honest feedback" },
     ],
   },
 ] as const satisfies readonly {
@@ -75,21 +80,19 @@ export type OnboardingQuestionId = (typeof ONBOARDING_QUESTIONS)[number]["id"];
 export const ONBOARDING_OPEN_PROMPT =
   "Anything else I should know? Your idea, your style, where you're stuck." as const;
 
-export const ONBOARDING_KIND_OF_WORK_TEMPLATES = {
-  "A novel": "book",
-  "A web serial": "book",
-  "Short stories": "book",
-  "A world or setting": "world",
-  "A script": "script",
-  "Non-fiction": "article",
-} as const satisfies Record<string, ProjectTemplate>;
+const KIND_OF_WORK_QUESTION = ONBOARDING_QUESTIONS.find((item) => item.id === "kindOfWork");
+const STAGE_QUESTION = ONBOARDING_QUESTIONS.find((item) => item.id === "stage");
+const UNDERWAY_OPTION = STAGE_QUESTION?.options.find((option) => option.id === "underway");
 
 const KIND_OF_WORK_TEMPLATES_LOWER: ReadonlyMap<string, ProjectTemplate> = new Map([
-  ...Object.entries(ONBOARDING_KIND_OF_WORK_TEMPLATES).map(
-    ([label, template]) => [label.toLowerCase(), template] as const,
-  ),
-  ["world", "world"],
-  ["script", "script"],
+  ...(KIND_OF_WORK_QUESTION?.options.flatMap((option) =>
+    "template" in option
+      ? ([
+          [option.label.toLowerCase(), option.template],
+          [option.id.toLowerCase(), option.template],
+        ] as const)
+      : [],
+  ) ?? []),
   ["article", "article"],
   ["nonfiction", "article"],
 ]);
@@ -98,6 +101,44 @@ export function onboardingTemplateFor(kindOfWork: string | null | undefined): Pr
   const normalized = kindOfWork?.trim().toLowerCase() ?? "";
   if (!normalized) return "book";
   return KIND_OF_WORK_TEMPLATES_LOWER.get(normalized) ?? "book";
+}
+
+export function isUnderwayStage(stage: string | null | undefined): boolean {
+  const normalized = stage?.trim().toLowerCase() ?? "";
+  if (!normalized || !UNDERWAY_OPTION) return false;
+  return (
+    normalized === UNDERWAY_OPTION.label.toLowerCase() ||
+    normalized === UNDERWAY_OPTION.id.toLowerCase()
+  );
+}
+
+const MAX_TITLE_WORDS = 6;
+const MAX_TITLE_LENGTH = 60;
+
+export function titleFromOnboardingIdea(idea: string | null | undefined): string {
+  const normalized = idea?.replace(/\s+/g, " ").trim() ?? "";
+  if (!normalized) return "Untitled";
+
+  const words = normalized.split(" ");
+  const chosen: string[] = [];
+  let length = 0;
+  for (const word of words) {
+    if (chosen.length >= MAX_TITLE_WORDS) break;
+    const nextLength = length === 0 ? word.length : length + 1 + word.length;
+    if (chosen.length > 0 && nextLength > MAX_TITLE_LENGTH) break;
+    chosen.push(word);
+    length = nextLength;
+  }
+
+  let title = chosen.join(" ");
+  if (title.length > MAX_TITLE_LENGTH) {
+    title = title.slice(0, MAX_TITLE_LENGTH).trimEnd();
+  }
+  const truncated = chosen.length < words.length || title.length < normalized.length;
+  if (truncated) {
+    title = title.replace(/[,;:.!?\-–—]+$/u, "").trimEnd();
+  }
+  return title || "Untitled";
 }
 
 export const onboardingAnswersSchema = z.object({

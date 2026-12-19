@@ -1,63 +1,44 @@
-import type { OnboardingAnswers, OnboardingQuestion } from "@meridian/contracts/protocol";
-import { ONBOARDING_QUESTIONS } from "@meridian/contracts/protocol";
+import type { OnboardingAnswers } from "@meridian/contracts/protocol";
+import { isUnderwayStage, ONBOARDING_QUESTIONS } from "@meridian/contracts/protocol";
 import type { QuestionAnswer } from "@meridian/contracts/threads";
-import type { OpenAsk } from "@meridian/thread-client";
 import type { QuestionDraft, QuestionEntry } from "@/features/chat/ask/AskTakeover";
 
 export type WelcomeStage = "questions" | "upload" | "idea";
 
 export type WelcomeDraftState = {
   stage: WelcomeStage;
-  draft: QuestionDraft;
-  answers: readonly QuestionAnswer[] | null;
+  progress: number;
+  editing: number | null;
+  entries: readonly QuestionEntry[];
+  uploadsSeen: boolean;
   ideaText: string;
 };
 
-const QUESTIONS: readonly OnboardingQuestion[] = ONBOARDING_QUESTIONS;
+export const QUESTION_COUNT = ONBOARDING_QUESTIONS.length;
 
-export const WELCOME_OPEN_ASK: OpenAsk = {
-  ask: {
-    id: "welcome-onboarding",
-    threadId: "welcome",
-    turnId: "welcome-1",
-    status: "open",
-    resolution: null,
-    resolvedAt: null,
-    payload: {
-      questions: QUESTIONS.map((item) => ({
-        question: item.question,
-        options: item.options.map((option) => ({
-          label: option.label,
-          ...(option.description ? { description: option.description } : {}),
-        })),
-        ...(item.multiSelect ? { multiSelect: true } : {}),
-      })),
-    },
-    createdAt: "",
-  },
-  attempt: null,
-};
-
-const STORAGE_PREFIX = "meridian:welcome-draft:v1:";
+const STORAGE_PREFIX = "meridian:welcome-draft:v2:";
 const STAGE_QUESTION_INDEX = ONBOARDING_QUESTIONS.findIndex((item) => item.id === "stage");
-const UNDERWAY_LABEL = "Already underway";
-const MAX_TITLE_WORDS = 6;
-const MAX_TITLE_LENGTH = 60;
 
-export function emptyQuestionDraft(): QuestionDraft {
-  return {
-    step: 0,
-    entries: ONBOARDING_QUESTIONS.map(() => ({ choice: null, words: "" })),
-  };
+function emptyQuestionEntries(): QuestionEntry[] {
+  return ONBOARDING_QUESTIONS.map(() => ({ choice: null, words: "" }));
 }
 
 export function initialWelcomeState(): WelcomeDraftState {
   return {
     stage: "questions",
-    draft: emptyQuestionDraft(),
-    answers: null,
+    progress: 0,
+    editing: 0,
+    entries: emptyQuestionEntries(),
+    uploadsSeen: false,
     ideaText: "",
   };
+}
+
+export function answersFromEntries(
+  entries: readonly QuestionEntry[],
+  count: number = entries.length,
+): QuestionAnswer[] {
+  return entries.slice(0, count).map((entry) => entry.choice ?? { kind: "skipped" });
 }
 
 function singleAnswerValue(answer: QuestionAnswer | undefined): string | null {
@@ -91,11 +72,15 @@ function multiAnswerValues(answer: QuestionAnswer | undefined): string[] | null 
   return cleaned.length > 0 ? cleaned : null;
 }
 
-export function answersToOnboardingAnswers(answers: readonly QuestionAnswer[]): OnboardingAnswers {
+export function entriesToOnboardingAnswers(
+  entries: readonly QuestionEntry[],
+  progress: number,
+): OnboardingAnswers {
   const result: OnboardingAnswers = {};
-  for (let i = 0; i < ONBOARDING_QUESTIONS.length; i++) {
+  const count = Math.min(progress, ONBOARDING_QUESTIONS.length);
+  for (let i = 0; i < count; i++) {
     const question = ONBOARDING_QUESTIONS[i];
-    const answer = answers[i];
+    const answer = entries[i]?.choice ?? undefined;
     if (!question || !answer) continue;
     if (question.id === "helpWanted") {
       const values = multiAnswerValues(answer);
@@ -108,40 +93,79 @@ export function answersToOnboardingAnswers(answers: readonly QuestionAnswer[]): 
   return result;
 }
 
-export function isUnderwayAnswer(answers: readonly QuestionAnswer[] | null): boolean {
-  if (!answers || STAGE_QUESTION_INDEX < 0) return false;
-  const stage = answers[STAGE_QUESTION_INDEX];
-  if (!stage) return false;
-  if (stage.kind === "option") {
-    return stage.label.trim().toLowerCase() === UNDERWAY_LABEL.toLowerCase();
-  }
-  return false;
+export function isUnderwayEntries(entries: readonly QuestionEntry[], progress: number): boolean {
+  if (STAGE_QUESTION_INDEX < 0 || progress <= STAGE_QUESTION_INDEX) return false;
+  const stage = entries[STAGE_QUESTION_INDEX]?.choice;
+  if (stage?.kind !== "option") return false;
+  return isUnderwayStage(stage.label);
 }
 
-export function titleFromOnboardingIdea(idea: string | null | undefined): string {
-  const normalized = idea?.replace(/\s+/g, " ").trim() ?? "";
-  if (!normalized) return "Untitled";
+function finishQuestions(
+  state: WelcomeDraftState,
+  nextEntries: readonly QuestionEntry[],
+): WelcomeDraftState {
+  const underway = isUnderwayEntries(nextEntries, QUESTION_COUNT);
+  let nextStage: WelcomeStage;
+  if (underway && !state.uploadsSeen) {
+    nextStage = "upload";
+  } else if (!underway && state.stage === "upload") {
+    nextStage = "idea";
+  } else if (state.stage === "questions") {
+    nextStage = "idea";
+  } else {
+    nextStage = state.stage;
+  }
+  return {
+    ...state,
+    stage: nextStage,
+    progress: QUESTION_COUNT,
+    editing: null,
+    entries: nextEntries,
+  };
+}
 
-  const words = normalized.split(" ");
-  const chosen: string[] = [];
-  let length = 0;
-  for (const word of words) {
-    if (chosen.length >= MAX_TITLE_WORDS) break;
-    const nextLength = length === 0 ? word.length : length + 1 + word.length;
-    if (chosen.length > 0 && nextLength > MAX_TITLE_LENGTH) break;
-    chosen.push(word);
-    length = nextLength;
-  }
+export function beginEditingQuestion(state: WelcomeDraftState, index: number): WelcomeDraftState {
+  if (index < 0 || index >= QUESTION_COUNT) return state;
+  return { ...state, editing: index };
+}
 
-  let title = chosen.join(" ");
-  if (title.length > MAX_TITLE_LENGTH) {
-    title = title.slice(0, MAX_TITLE_LENGTH).trimEnd();
+export function updateQuestionDraft(
+  state: WelcomeDraftState,
+  draft: QuestionDraft,
+): WelcomeDraftState {
+  return { ...state, editing: draft.step, entries: draft.entries };
+}
+
+export function commitQuestionStep(
+  state: WelcomeDraftState,
+  step: number,
+  nextEntries: readonly QuestionEntry[],
+): WelcomeDraftState {
+  const nextProgress = Math.max(state.progress, step + 1);
+  if (nextProgress >= QUESTION_COUNT) {
+    return finishQuestions(state, nextEntries);
   }
-  const truncated = chosen.length < words.length || title.length < normalized.length;
-  if (truncated) {
-    title = title.replace(/[,;:.!?\-–—]+$/u, "").trimEnd();
-  }
-  return title || "Untitled";
+  return {
+    ...state,
+    progress: nextProgress,
+    editing: nextProgress,
+    entries: nextEntries,
+  };
+}
+
+export function completeQuestions(
+  state: WelcomeDraftState,
+  nextEntries: readonly QuestionEntry[],
+): WelcomeDraftState {
+  return finishQuestions(state, nextEntries);
+}
+
+export function completeUploadStep(state: WelcomeDraftState): WelcomeDraftState {
+  return { ...state, stage: "idea", uploadsSeen: true };
+}
+
+export function reopenUploadStep(state: WelcomeDraftState): WelcomeDraftState {
+  return { ...state, stage: "upload", editing: null };
 }
 
 function isQuestionAnswer(value: unknown): value is QuestionAnswer {
@@ -180,35 +204,56 @@ export function readWelcomeDraft(accountId: string): WelcomeDraftState {
     const raw = window.sessionStorage.getItem(`${STORAGE_PREFIX}${accountId}`);
     if (!raw) return initialWelcomeState();
     const parsed = JSON.parse(raw) as Record<string, unknown>;
-    const stage =
+    const stage: WelcomeStage =
       parsed.stage === "questions" || parsed.stage === "upload" || parsed.stage === "idea"
         ? parsed.stage
         : "questions";
-    const draftRaw = parsed.draft as Record<string, unknown> | undefined;
     const entries =
-      Array.isArray(draftRaw?.entries) &&
-      draftRaw.entries.length === ONBOARDING_QUESTIONS.length &&
-      draftRaw.entries.every(isQuestionEntry)
-        ? draftRaw.entries
-        : emptyQuestionDraft().entries;
-    const step =
-      typeof draftRaw?.step === "number" &&
-      Number.isInteger(draftRaw.step) &&
-      draftRaw.step >= 0 &&
-      draftRaw.step < ONBOARDING_QUESTIONS.length
-        ? draftRaw.step
+      Array.isArray(parsed.entries) &&
+      parsed.entries.length === QUESTION_COUNT &&
+      parsed.entries.every(isQuestionEntry)
+        ? parsed.entries
+        : emptyQuestionEntries();
+    const progress =
+      typeof parsed.progress === "number" &&
+      Number.isInteger(parsed.progress) &&
+      parsed.progress >= 0 &&
+      parsed.progress <= QUESTION_COUNT
+        ? parsed.progress
         : 0;
-    const answers =
-      Array.isArray(parsed.answers) &&
-      parsed.answers.length === ONBOARDING_QUESTIONS.length &&
-      parsed.answers.every(isQuestionAnswer)
-        ? parsed.answers
-        : null;
+    const editing =
+      parsed.editing === null
+        ? null
+        : typeof parsed.editing === "number" &&
+            Number.isInteger(parsed.editing) &&
+            parsed.editing >= 0 &&
+            parsed.editing < QUESTION_COUNT
+          ? parsed.editing
+          : null;
+    const uploadsSeen = parsed.uploadsSeen === true;
     const ideaText = typeof parsed.ideaText === "string" ? parsed.ideaText : "";
-    if (stage !== "questions" && !answers) {
-      return { stage: "questions", draft: { step, entries }, answers: null, ideaText };
+
+    if (stage !== "questions" && progress < QUESTION_COUNT) {
+      return {
+        stage: "questions",
+        progress,
+        editing: editing ?? progress,
+        entries,
+        uploadsSeen: false,
+        ideaText,
+      };
     }
-    return { stage, draft: { step, entries }, answers, ideaText };
+    if (stage === "questions" && editing === null) {
+      return {
+        stage,
+        progress,
+        editing: Math.min(progress, QUESTION_COUNT - 1),
+        entries,
+        uploadsSeen,
+        ideaText,
+      };
+    }
+    return { stage, progress, editing, entries, uploadsSeen, ideaText };
   } catch {
     return initialWelcomeState();
   }

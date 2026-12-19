@@ -1,5 +1,5 @@
 import { t } from "@lingui/core/macro";
-import type { AskAnswer, QuestionAnswer, ThreadAsk } from "@meridian/contracts/threads";
+import type { AskAnswer, AskOption, QuestionAnswer, ThreadAsk } from "@meridian/contracts/threads";
 import type { OpenAsk } from "@meridian/thread-client";
 import { ArrowUp, Check, MessageCircleQuestion } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
@@ -22,7 +22,6 @@ export type AskTakeoverProps = {
   refused?: boolean;
   onSettle: () => void;
   onMinimize?: () => void;
-  hideSkipAll?: boolean;
 };
 
 export function AskTakeover({
@@ -33,7 +32,6 @@ export function AskTakeover({
   refused,
   onSettle,
   onMinimize,
-  hideSkipAll = false,
 }: AskTakeoverProps) {
   const { ask, attempt } = open;
   if (attempt?.state === "unsettled") {
@@ -70,14 +68,13 @@ export function AskTakeover({
           </FailureCard>
         </div>
       ) : null}
-      <QuestionTakeover
+      <AskQuestionCard
         key={ask.id}
-        ask={ask}
+        questions={ask.payload.questions}
         draft={draft}
         onDraftChange={onDraftChange}
-        onAnswer={onAnswer}
+        onComplete={(answers, sent) => onAnswer({ kind: "answers", answers: [...answers] }, sent)}
         onMinimize={onMinimize}
-        hideSkipAll={hideSkipAll}
       />
     </>
   );
@@ -133,24 +130,37 @@ function TakeoverTitle({ id, children }: { id: string; children: ReactNode }) {
   );
 }
 
-function QuestionTakeover({
-  ask,
-  draft,
-  onDraftChange,
-  onAnswer,
-  onMinimize,
-  hideSkipAll,
-}: {
-  ask: ThreadAsk;
+export type AskQuestionItem = {
+  readonly question: string;
+  readonly options: readonly AskOption[];
+  readonly multiSelect?: boolean;
+};
+
+export type AskQuestionCardProps = {
+  questions: readonly AskQuestionItem[];
   draft: QuestionDraft;
   onDraftChange: (draft: QuestionDraft) => void;
-  onAnswer: (answer: AskAnswer, sent?: QuestionDraft) => void;
+  onStepCommit?: (
+    step: number,
+    answer: QuestionAnswer,
+    nextEntries: readonly QuestionEntry[],
+  ) => void;
+  onComplete: (answers: readonly QuestionAnswer[], sent: QuestionDraft) => void;
   onMinimize?: () => void;
-  hideSkipAll: boolean;
-}) {
+  hideSkipAll?: boolean;
+};
+
+export function AskQuestionCard({
+  questions,
+  draft,
+  onDraftChange,
+  onStepCommit,
+  onComplete,
+  onMinimize,
+  hideSkipAll = false,
+}: AskQuestionCardProps) {
   const titleId = useId();
   const positionId = useId();
-  const { questions } = ask.payload;
   const { step, entries } = draft;
   const { question, options, multiSelect } = questions[step];
   const multi = Boolean(multiSelect);
@@ -177,12 +187,16 @@ function QuestionTakeover({
     return typed ? { kind: "text", text: typed } : null;
   };
   const send = (held: readonly QuestionEntry[]) =>
-    onAnswer(
-      { kind: "answers", answers: held.map((item) => item.choice as QuestionAnswer) },
+    onComplete(
+      held.map((item) => item.choice as QuestionAnswer),
       { step, entries: held },
     );
   const choose = (choice: QuestionAnswer) => {
     const next = entries.map((held, index) => (index === step ? { ...held, choice } : held));
+    if (onStepCommit) {
+      onStepCommit(step, choice, next);
+      return;
+    }
     if (!several) return send(next);
     onDraftChange({ step: last ? step : step + 1, entries: next });
   };
@@ -215,7 +229,11 @@ function QuestionTakeover({
     if (entry.choice === null) return;
     if (!several || last) {
       if (complete) send(entries);
-    } else onDraftChange({ step: step + 1, entries });
+    } else if (onStepCommit) {
+      onStepCommit(step, entry.choice, entries);
+    } else {
+      onDraftChange({ step: step + 1, entries });
+    }
   };
   const [otherStep, setOtherStep] = useState<number | null>(null);
   const otherOpen =

@@ -2,7 +2,6 @@ import { plural, t } from "@lingui/core/macro";
 import { PROJECT_TEMPLATES, type ProjectTemplate } from "@meridian/contracts/projects";
 import { FileText, Folder, UploadCloud, X } from "lucide-react";
 import { type DragEvent, useId, useRef, useState } from "react";
-import { waitForProjectCreation } from "@/client/query/project-commands";
 import { notifyFailure } from "@/components/app/failure-toast";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
@@ -64,18 +63,13 @@ function onboardingImportDestination(template: ProjectTemplate): ImportDestinati
   };
 }
 
-export async function startStagedOnboardingImports(
+export function startStagedOnboardingImports(
   coordinator: ImportCoordinator,
   projectId: string,
   template: ProjectTemplate,
   items: readonly StagedUploadItem[],
-): Promise<void> {
+): void {
   if (items.length === 0) return;
-  try {
-    await waitForProjectCreation(projectId);
-  } catch {
-    return;
-  }
   const destination = onboardingImportDestination(template);
   const files = items
     .filter((item): item is Extract<StagedUploadItem, { kind: "file" }> => item.kind === "file")

@@ -67,7 +67,7 @@ function ProjectRoute() {
   const { projectId } = Route.useParams();
   const { user } = AuthenticatedRoute.useLoaderData();
   const creation = useProjectCreationState(projectId);
-  useSettleConfirmedCreation(projectId, loaderData.data !== null);
+  useSettleConfirmedCreation(projectId, loaderData.data !== null, user.onboardedAt !== null);
   const router = useRouter();
   const unresolved = loaderData.unresolved;
   useEffect(() => {
