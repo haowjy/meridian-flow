@@ -10,6 +10,8 @@ import type { ProjectId, UserId } from "@meridian/contracts";
 import type { ModelEditKey } from "@meridian/contracts/drafts";
 import { entrySegment, idHex, readSegment } from "@meridian/contracts/protocol";
 import type { BashFileChange, JsonValue } from "@meridian/contracts/threads";
+import { ROOT, segmentOf, type TreeNode } from "@meridian/project-tree";
+import { joinPath } from "../../domains/context/index.js";
 import {
   addDelta,
   decodeDelta,
@@ -24,7 +26,7 @@ import type {
 } from "./document-tools.js";
 import type { FlowPlan } from "./mini-bash-fs.js";
 import { evidenceOf } from "./shown-link-capture.js";
-import { namesEvidence } from "./shown-paths.js";
+import { areaOfPath, namesEvidence } from "./shown-paths.js";
 import type { ToolCall } from "./tool-context.js";
 
 export type WriteHandler = ReturnType<typeof createWriteHandler>;
@@ -174,11 +176,13 @@ export async function flush(
             evidence?: ResultEvidence;
             metadata?: {
               documentRevisions?: { documentId?: string }[];
+              nodeId?: string;
               storageUrl?: string;
             };
           };
           evidence = answer.evidence;
-          documentId = answer.metadata?.documentRevisions?.[0]?.documentId;
+          documentId =
+            answer.metadata?.documentRevisions?.[0]?.documentId ?? answer.metadata?.nodeId;
           storageUrl = answer.metadata?.storageUrl;
           return {
             toolResult: {
@@ -219,7 +223,70 @@ export async function flush(
     landed.push(await runWrite((editCtx) => write(command, editCtx), change));
   }
 
+  await settleFinalPaths(call, landed);
   return landed;
+}
+
+/**
+ * Re-reads each landed node's path after the whole batch has landed, so a step that briefly
+ * collided with a not-yet-moved sibling (such as a swap) reports where the file ended up rather
+ * than its momentary `~id` twin name.
+ */
+async function settleFinalPaths(call: ToolCall, landed: Landed[]): Promise<void> {
+  if (landed.filter((item) => !item.change.failed).length < 2) return;
+  const lastMoveIndex = new Map<string, number>();
+  landed.forEach((item, index) => {
+    if (!item.change.failed && item.change.change === "moved" && item.documentId) {
+      lastMoveIndex.set(item.documentId, index);
+    }
+  });
+  type Group = { area: string; version?: "draft" | "live"; items: Landed[] };
+  const groups = new Map<string, Group>();
+  landed.forEach((item, index) => {
+    if (item.change.failed || item.change.change === "deleted" || !item.documentId) return;
+    // A node moved again later in the same batch (e.g. mini-bash `mv a t; mv t b`) keeps the earlier hop's path.
+    const movedAgain = lastMoveIndex.get(item.documentId);
+    if (movedAgain !== undefined && movedAgain > index) return;
+    const area = areaOfPath(item.change.path)?.area;
+    if (!area) return;
+    const version = item.change.destination;
+    const key = `${area}\0${version ?? ""}`;
+    const group = groups.get(key) ?? { area, ...(version ? { version } : {}), items: [] };
+    group.items.push(item);
+    groups.set(key, group);
+  });
+  for (const { area, version, items } of groups.values()) {
+    const ids = [...new Set(items.map((item) => item.documentId as string))];
+    const read = await call.context.port.readTree(area, {
+      ...(version ? { version } : {}),
+      read: (scope) => {
+        const projection = scope.writer.view(scope.view);
+        const base = area === "." ? "" : area.replace(/\/$/, "");
+        const byId = new Map<string, string>();
+        for (const id of ids) {
+          const node = projection.nodes.get(id);
+          if (!node || node.trashed || node.purged) continue;
+          const nodes: TreeNode[] = [];
+          for (
+            let cur: TreeNode | undefined = node;
+            cur && cur.id !== scope.root;
+            cur = cur.parent === ROOT ? undefined : projection.nodes.get(cur.parent)
+          ) {
+            nodes.unshift(cur);
+          }
+          if (nodes.length === 0 || nodes.some((n) => n.trashed || n.purged)) continue;
+          const suffix = node.kind === "folder" ? "/" : "";
+          byId.set(id, `${joinPath(base, ...nodes.map((n) => segmentOf(n)))}${suffix}`);
+        }
+        return byId;
+      },
+    });
+    if (!read.ok) continue;
+    for (const item of items) {
+      const finalPath = read.value.get(item.documentId as string);
+      if (finalPath) item.change = { ...item.change, path: finalPath };
+    }
+  }
 }
 
 function pinnedTo(path: string, documentId: string): string {

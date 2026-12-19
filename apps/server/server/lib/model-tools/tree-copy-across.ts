@@ -24,6 +24,7 @@ const folderPart = (path: string) => path.slice(0, path.lastIndexOf("/") + 1);
 
 type CopiedAcross = {
   landed: Array<{ from: string; to: string }>;
+  nodeId?: string;
   notCopied: string[];
   handle?: string;
   names: ShownDelta | undefined;
@@ -230,6 +231,7 @@ export async function recordCopies(
     : undefined;
   return {
     landed: landed.map(({ from, to }) => ({ from, to })),
+    ...(first ? { nodeId: first.node } : {}),
     notCopied,
     ...(recorded ? { handle: recorded.handle } : {}),
     names: await printedNames(

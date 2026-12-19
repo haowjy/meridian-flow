@@ -130,7 +130,7 @@ export async function runTreeToolCommand(
         if (outcomes.length === 1)
           return "refused" in first
             ? first.refused
-            : answerOf(input.command, first.payload, first.delta);
+            : answerOf(input.command, first.payload, first.delta, first.nodeId);
         const done = outcomes.filter((result) => "payload" in result);
         if (!done.length && "refused" in first) return first.refused;
         const trees = done.flatMap(({ payload }) => (payload.tree ? [payload.tree] : []));
@@ -398,7 +398,11 @@ async function prepareTreeWrite(
         ...(result.concurrent.length > 0 ? { concurrent: result.concurrent } : {}),
       },
     };
-    return { payload, delta: result.delta };
+    return {
+      payload,
+      delta: result.delta,
+      ...(result.made.length > 0 ? { nodeId: result.subject } : {}),
+    };
   };
 
   if (!across) return { run: withinList };
@@ -448,6 +452,7 @@ async function prepareTreeWrite(
           notMoved,
         };
       const handle = copied.handle ?? kept?.payload.write?.id;
+      const nodeId = !across.many ? (copied.nodeId ?? kept?.nodeId) : undefined;
       return {
         payload: {
           ...(kept?.payload ?? {}),
@@ -465,6 +470,7 @@ async function prepareTreeWrite(
           whole: [...(kept?.delta?.whole ?? []), ...(copied.names?.whole ?? [])],
           names: [...(kept?.delta?.names ?? []), ...(copied.names?.names ?? [])],
         },
+        ...(nodeId ? { nodeId } : {}),
       };
     },
   };
@@ -474,7 +480,7 @@ type Payload = NonNullable<Parameters<typeof modelResult>[0]["payload"]>;
 
 type InList =
   | { refused: unknown; notMoved: string[] }
-  | { payload: Payload; delta: ShownDelta | undefined };
+  | { payload: Payload; delta: ShownDelta | undefined; nodeId?: string };
 
 const refused = (answer: {
   output: { message?: string };
@@ -487,10 +493,11 @@ function answerOf(
   command: TreeToolInput["command"],
   payload: Payload,
   delta: ShownDelta | undefined,
+  nodeId?: string,
 ) {
   return {
     output: modelResult({ command, status: "success", payload }),
-    metadata: { treeWrite: true },
+    metadata: { treeWrite: true, ...(nodeId ? { nodeId } : {}) },
     evidence: { shown: [], ...namesEvidence(delta) },
   };
 }

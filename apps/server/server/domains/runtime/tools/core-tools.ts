@@ -171,15 +171,16 @@ export const WorkCommandSchema = WorkInputSchema.superRefine(({ command, ...args
   }
 }).transform((value) => value as WorkCommand);
 
+const optionalScopePath = (description?: string) => {
+  const base = z.string().transform((value) => value.trim() || undefined);
+  return (description ? base.describe(description) : base).optional();
+};
+
 const LsToolInputSchema = z.preprocess(
   (value) => applyToolInputAliases(value, { dir_path: "path", pattern: "glob" }),
   z
     .object({
-      path: z
-        .string()
-        .min(1)
-        .describe("Folder path, e.g. `chapters/`; omit to list all available roots.")
-        .optional(),
+      path: optionalScopePath("Folder path, e.g. `chapters/`; omit to list all available roots."),
       glob: z.string().min(1).describe("Only paths matching this glob.").optional(),
       verbose: z.boolean().describe("Add each file's size and when it was last edited.").optional(),
       version: DocumentVersionSchema.optional(),
@@ -206,11 +207,7 @@ const grepToolInputSchema = (view: DocumentView) =>
           .describe(
             "RE2 regex (no lookaround or backreferences). Matches lines as `read` shows them; skips link destinations.",
           ),
-        path: z
-          .string()
-          .min(1)
-          .describe("Path to search under, e.g. chapters/, characters/ or a document.")
-          .optional(),
+        path: optionalScopePath("Path to search under, e.g. chapters/, characters/ or a document."),
         glob: z
           .string()
           .min(1)
@@ -241,7 +238,7 @@ const commentText = z.string().trim().min(1);
 const CommentToolInputSchema = z
   .object({
     action: z.enum(["list", "read", "add", "reply", "resolve", "reopen", "delete"]),
-    path: commentText.optional(),
+    path: optionalScopePath(),
     passage: z
       .string()
       .max(64 * 1024)
