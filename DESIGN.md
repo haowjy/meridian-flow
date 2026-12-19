@@ -78,11 +78,12 @@ them here.
 ## Typography
 
 One font everywhere in the app — **Inter** — loaded via Google Fonts in the app
-root layout:
+root layout, with one exception for Space covers:
 
 | Role | Font | Use |
 |---|---|---|
 | Everything | Inter | UI chrome, manuscript editor, rendered markdown, conversation turns, headings, login |
+| Space covers | Newsreader (`font-cover`) | the title on a generated Space cover in the library, so a Space reads as a book (owner, 2026-12-18) |
 
 Three text sizes, each with one job:
 

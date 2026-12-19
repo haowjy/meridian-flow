@@ -17,9 +17,18 @@ import { type DrillNode, type DrillTree, useDrill } from "@/components/app/Drill
 import { IconButton } from "@/components/ui/icon-button";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import { PickerSection } from "@/components/ui/picker";
+import { LIVE_VERSION } from "@/core/project-tree/tree-version";
 import { cn } from "@/lib/utils";
 import { useOnScreenChatScratchSource } from "../chat/use-chat-scratch-source";
-import { type ProjectMenuFolder, useProjectMenuSource } from "../context/use-project-menu-source";
+import { EntryDestinationPicker } from "../context/EntryDestinationPicker";
+import { EntryRenameRow } from "../context/EntryRenameRow";
+import { useDeleteContextEntries } from "../context/use-delete-context-entries";
+import { type EntryCapabilities, useEntryInteraction } from "../context/use-entry-interaction";
+import {
+  type ProjectMenuFolder,
+  type ProjectMenuSource,
+  useProjectMenuSource,
+} from "../context/use-project-menu-source";
 
 const NO_TRAIL: readonly DrillNode[] = [];
 const NAME_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
@@ -101,8 +110,10 @@ export type SideExplorerState = {
   trail: readonly DrillNode[];
   folder: DrillNode | null;
   folderTarget: ProjectMenuFolder | null;
+  flattenedRoot: boolean;
   entries: ReturnType<typeof useDrill>["entries"];
   listState: "ready" | "loading" | "failed";
+  locate: ProjectMenuSource["locate"];
   enter: (node: DrillNode) => void;
   back: () => void;
   jumpAndFocus: (folderId: string | null) => void;
@@ -122,11 +133,13 @@ export function useSideExplorer({
 }): SideExplorerState {
   const project = useProject(projectId);
   const scratch = useOnScreenChatScratchSource(projectId);
-  const { tree, loadState, folderFor } = useProjectMenuSource({
+  const flattenRoot = Boolean(project?.isPersonal) && !scratch;
+  const { tree, loadState, folderFor, locate } = useProjectMenuSource({
     projectId,
     title: project?.title ?? "",
     scratch,
     own: null,
+    flattenRoot,
   });
   const { scopeRef, trail, folder, entries, enter, back, jump } = useDrill({
     tree,
@@ -162,9 +175,11 @@ export function useSideExplorer({
     projectId,
     trail,
     folder,
-    folderTarget: folder ? folderFor(folder.id) : null,
+    folderTarget: folder ? folderFor(folder.id) : flattenRoot ? folderFor("area:space") : null,
+    flattenedRoot: flattenRoot,
     entries,
     listState: loadState(trail),
+    locate,
     enter: enterAndRecord,
     back: backAndRecord,
     jumpAndFocus,
@@ -426,7 +441,7 @@ export function SideExplorerList({
   onPick: (documentId: string) => void;
   showColumns?: boolean;
 }) {
-  const { scopeRef, folder, listState, enter, back, jumpAndFocus } = explorer;
+  const { scopeRef, folder, flattenedRoot, listState, enter, back, jumpAndFocus } = explorer;
   const { rows, sort, setSort, search } = list;
   const searchActive = search !== null;
   const emptySearch = searchActive && rows.length === 0;
@@ -459,6 +474,7 @@ export function SideExplorerList({
           >
             <Trans>Size</Trans>
           </BrowseColumnButton>
+          <span className="w-6 shrink-0" aria-hidden />
         </BrowseColumnBar>
       ) : null}
       {emptySearch ? (
@@ -492,59 +508,159 @@ export function SideExplorerList({
         >
           <PickerSection
             state={
-              folder && rows.length === 0 ? (
+              (folder || flattenedRoot) && rows.length === 0 ? (
                 <ListLine density="menu" iconSlot status={listState === "loading"}>
                   {listState === "loading" ? (
                     <Trans>Loading…</Trans>
                   ) : listState === "failed" ? (
                     <Trans>Couldn't open this folder.</Trans>
-                  ) : (
+                  ) : folder ? (
                     <Trans>This folder is empty.</Trans>
+                  ) : (
+                    <Trans>No files yet.</Trans>
                   )}
                 </ListLine>
               ) : undefined
             }
           >
-            {rows.map(({ node, here, disabled, detail, meta }) => (
-              <li key={node.id}>
-                <ListRow
-                  density="menu"
-                  current={!node.folder && (node.documentId ?? node.id) === current}
-                  selected={here}
-                  disabled={disabled}
-                  onOpen={() =>
-                    node.folder
-                      ? searchActive
-                        ? jumpAndFocus(node.id)
-                        : enter(node)
-                      : onPick(node.documentId ?? node.id)
-                  }
-                  leading={
-                    <node.icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                  }
-                  title={node.name}
-                  suffix={node.suffix}
-                  detail={detail}
-                  trailing={
-                    meta ? (
-                      <span className="flex shrink-0 items-center gap-2 text-xs tabular-nums text-muted-foreground">
-                        <span className="hidden w-36 truncate text-right @md:inline-block">
-                          {formatModified(meta.modifiedMs)}
+            {rows.map(({ node, here, disabled, detail, meta }) => {
+              const onOpen = () =>
+                node.folder
+                  ? searchActive
+                    ? jumpAndFocus(node.id)
+                    : enter(node)
+                  : onPick(node.documentId ?? node.id);
+              const located = showColumns ? explorer.locate(node.id) : null;
+              if (located) {
+                return (
+                  <li key={node.id}>
+                    <BrowseEntryRow
+                      projectId={explorer.projectId}
+                      located={located}
+                      node={node}
+                      current={!node.folder && (node.documentId ?? node.id) === current}
+                      selected={here}
+                      disabled={disabled}
+                      detail={detail}
+                      meta={meta}
+                      onOpen={onOpen}
+                    />
+                  </li>
+                );
+              }
+              return (
+                <li key={node.id}>
+                  <ListRow
+                    density="menu"
+                    current={!node.folder && (node.documentId ?? node.id) === current}
+                    selected={here}
+                    disabled={disabled}
+                    onOpen={onOpen}
+                    leading={
+                      <node.icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                    }
+                    title={node.name}
+                    suffix={node.suffix}
+                    detail={detail}
+                    trailing={
+                      meta ? (
+                        <span className="flex shrink-0 items-center gap-2 pr-6 text-xs tabular-nums text-muted-foreground">
+                          <span className="hidden w-36 truncate text-right @md:inline-block">
+                            {formatModified(meta.modifiedMs)}
+                          </span>
+                          <span className="inline-block w-24 truncate text-right">
+                            {meta.sizeLabel}
+                          </span>
                         </span>
-                        <span className="inline-block w-24 truncate text-right">
-                          {meta.sizeLabel}
-                        </span>
-                      </span>
-                    ) : node.folder ? (
-                      <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                    ) : undefined
-                  }
-                />
-              </li>
-            ))}
+                      ) : node.folder ? (
+                        <ChevronRight
+                          className="size-4 shrink-0 text-muted-foreground"
+                          aria-hidden
+                        />
+                      ) : undefined
+                    }
+                  />
+                </li>
+              );
+            })}
           </PickerSection>
         </div>
       )}
     </div>
+  );
+}
+
+const WRITABLE_BROWSE_CAPABILITIES: EntryCapabilities = ["rename", "move", "copy", "delete"];
+const READ_ONLY_BROWSE_CAPABILITIES: EntryCapabilities = ["copy"];
+
+function BrowseEntryRow({
+  projectId,
+  located,
+  node,
+  current,
+  selected,
+  disabled,
+  detail,
+  meta,
+  onOpen,
+}: {
+  projectId: string;
+  located: NonNullable<ReturnType<ProjectMenuSource["locate"]>>;
+  node: DrillNode;
+  current: boolean;
+  selected: boolean;
+  disabled: boolean;
+  detail?: string;
+  meta: RowMeta | null;
+  onOpen: () => void;
+}) {
+  const targetProjectId =
+    located.tree.list?.kind === "project" ? located.tree.list.projectId : projectId;
+  const deleteEntries = useDeleteContextEntries(projectId, "main", LIVE_VERSION, targetProjectId);
+  const interaction = useEntryInteraction({
+    projectId,
+    node: located.entry,
+    owner: located.owner,
+    scheme: located.scheme,
+    capabilities: located.writable ? WRITABLE_BROWSE_CAPABILITIES : READ_ONLY_BROWSE_CAPABILITIES,
+    onRequestDelete: deleteEntries,
+  });
+
+  if (interaction.renaming) {
+    return (
+      <EntryRenameRow
+        options={{ ...interaction.rename, list: located.tree.list }}
+        icon={node.icon}
+      />
+    );
+  }
+
+  return (
+    <EntryDestinationPicker {...interaction.picker}>
+      <ListRow
+        ref={interaction.controlRef}
+        density="menu"
+        current={current}
+        selected={selected}
+        disabled={disabled}
+        onOpen={onOpen}
+        leading={<node.icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
+        title={node.name}
+        suffix={node.suffix}
+        detail={detail}
+        accessory={
+          meta ? (
+            <span className="flex shrink-0 items-center gap-2 pr-1 text-xs tabular-nums text-muted-foreground">
+              <span className="hidden w-36 truncate text-right @md:inline-block">
+                {formatModified(meta.modifiedMs)}
+              </span>
+              <span className="inline-block w-24 truncate text-right">{meta.sizeLabel}</span>
+            </span>
+          ) : undefined
+        }
+        menu={interaction.menu}
+        revealActions
+      />
+    </EntryDestinationPicker>
   );
 }

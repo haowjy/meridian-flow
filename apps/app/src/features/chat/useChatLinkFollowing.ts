@@ -62,7 +62,7 @@ import {
   openRequestFromLink,
   useOpenInEditor,
 } from "@/features/project/context/open-project-document";
-import { useOptionalOpenProjectFolder } from "@/features/project/side/SideView";
+import { useOptionalOpenProjectFolder } from "@/features/project/side/document-slot";
 import type { TranscriptLinkNavigation } from "@/rich-content/TranscriptReference";
 import { type ChatDoors, type ContextPassageAnchor, useChatDoors } from "./ChatContextNavigation";
 import { useChatWriteTarget } from "./useChatWriteTarget";

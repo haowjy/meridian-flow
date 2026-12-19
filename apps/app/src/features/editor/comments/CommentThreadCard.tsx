@@ -15,20 +15,20 @@ import { notifyFailure } from "@/components/app/failure-toast";
 import { CommentCard, type CommentCardLayout } from "@/components/comments/CommentCard";
 import { initialsFromName } from "@/features/account/initials";
 import { useSourceThread } from "@/features/chat/derivation/SourceChatLink";
-import { useChatNavigation } from "@/features/project/routing/chat-navigation";
+import { useOptionalChatNavigation } from "@/features/project/routing/chat-navigation";
 import { CommentComposer } from "./CommentComposer";
 import { setReplyDraft, settleReplyDraft, useReplyDraft } from "./comment-drafts";
 
 function CommentAuthorLink({ name, threadId }: { name: string; threadId: string }) {
   const { trashed } = useSourceThread(threadId, null);
-  const { openChat } = useChatNavigation();
-  if (trashed !== false) return name;
+  const chat = useOptionalChatNavigation();
+  if (trashed !== false || !chat) return name;
   return (
     <button
       type="button"
       className="focus-ring max-w-full truncate rounded-sm align-bottom underline decoration-border underline-offset-2 hover:decoration-foreground"
       aria-label={t`Open chat by ${name}`}
-      onClick={() => void openChat(threadId)}
+      onClick={() => void chat.openChat(threadId)}
     >
       {name}
     </button>
