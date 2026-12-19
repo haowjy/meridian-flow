@@ -1,3 +1,4 @@
+import { formatHandleLabel } from "@meridian/contracts/handles";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { Thread } from "@meridian/contracts/threads";
 import { z } from "zod";
@@ -161,17 +162,18 @@ export async function listReadableThreads({
       nodes.map((node) => node.thread.id as ThreadId),
     );
     const status = await statusReader.readMany(nodes.map((n) => n.thread.id));
+    const heading = (thread: Thread) =>
+      `${formatHandleLabel(thread.ref as string, thread.title)}${thread.id === caller.id ? " (you)" : ""}${thread.deletedAt ? " (in trash)" : ""}`;
     const render = (thread: Thread, level: number): string[] => {
       const snippet = lastAsked.get(thread.id as ThreadId);
       const awake = status.has(thread.id);
       return [
         `${"  ".repeat(level)}${[
-          label(thread),
+          heading(thread),
           ...(awake ? ["awake"] : []),
           ...(thread.spawnStatus && (thread.spawnStatus !== "running" || awake)
             ? [thread.spawnStatus]
             : []),
-          ...(thread.title ? [thread.title] : []),
           ...(edge(thread) ? [edge(thread)] : []),
         ].join("  ")}`,
         ...(snippet ? [`${"  ".repeat(level)}     last asked: ${formatLastAsked(snippet)}`] : []),

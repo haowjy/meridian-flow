@@ -21,6 +21,11 @@ export function formatHandle(kind: HandleKind, n: number): string {
   return `${HANDLE_LETTERS[kind]}${n}`;
 }
 
+export function formatHandleLabel(handle: string, label?: string | null): string {
+  const normalized = (label ?? "").replace(/\s+/gu, " ").trim();
+  return normalized ? `${handle} ${JSON.stringify(normalized)}` : handle;
+}
+
 export function parseHandle(raw: string): ParsedHandle | null {
   const match = HANDLE_PATTERN.exec(raw);
   if (!match) return null;

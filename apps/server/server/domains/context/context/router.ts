@@ -314,10 +314,11 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
         const rows = await (address.path.endsWith("/works")
           ? deps.owners?.workOwners()
           : deps.owners?.chatOwners());
-        return (rows ?? []).map(({ uri, label }) => ({
+        return (rows ?? []).map(({ uri, label, archived }) => ({
           kind: "directory",
           uri,
           title: label,
+          ...(archived ? { archived } : {}),
           readonly: false,
         }));
       }

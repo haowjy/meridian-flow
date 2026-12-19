@@ -2,6 +2,7 @@ import { formatAddress, parseToolAddress } from "@meridian/contracts/address";
 import {
   classifyHandleToken,
   decodeWorkHandle,
+  formatHandleLabel,
   type WorkHandle,
 } from "@meridian/contracts/handles";
 import type { WorkLifecycleState } from "@meridian/contracts/works";
@@ -22,6 +23,7 @@ export interface WorkOwner {
 export interface OwnerRow {
   uri: string;
   label: string;
+  archived?: boolean;
 }
 
 export type OwnerReceiptNote = { notice: string } | { owner: string };
@@ -84,8 +86,12 @@ function workScratch(workHandle: WorkHandle): string {
   });
 }
 
+function chatLabel(title: string | null): string {
+  return (title ?? "").replace(/\s+/gu, " ").trim() || "Untitled chat";
+}
+
 function chatTitle(title: string | null): string {
-  return `"${(title ?? "").replace(/\s+/g, " ").trim() || "Untitled chat"}"`;
+  return JSON.stringify(chatLabel(title));
 }
 
 export function createOwnerLookup(deps: OwnerLookupDeps): OwnerLookup {
@@ -112,7 +118,7 @@ export function createOwnerLookup(deps: OwnerLookupDeps): OwnerLookup {
     const candidates = await deps.worksNamed(projectId, name);
     const matches = worksNamedLike(candidates, name);
     if (matches.length < 2) return null;
-    const handles = matches.map((work) => `${work.handle} "${work.name}"`).join(", ");
+    const handles = matches.map((work) => formatHandleLabel(work.handle, work.name)).join(", ");
     const count =
       candidates.length >= NAMED_WORK_CANDIDATES
         ? `${NAMED_WORK_CANDIDATES} or more`
@@ -185,15 +191,16 @@ export function createOwnerLookup(deps: OwnerLookupDeps): OwnerLookup {
     async workOwners(projectId) {
       return (await deps.listWorks(projectId)).map((work) => ({
         uri: workScratch(work.handle),
-        label: work.state === "archived" ? `${work.name} (archived)` : work.name,
+        label: work.name,
+        ...(work.state === "archived" ? { archived: true } : {}),
       }));
     },
     async chatOwners(projectId) {
       return (await deps.listChats(projectId)).flatMap(({ chatRef, title }) => [
-        { uri: chatScratch(chatRef), label: chatTitle(title) },
+        { uri: chatScratch(chatRef), label: chatLabel(title) },
         {
           uri: formatAddress({ mount: { kind: "uploads", chatRef }, path: "" }),
-          label: chatTitle(title),
+          label: chatLabel(title),
         },
       ]);
     },
