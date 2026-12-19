@@ -27,7 +27,7 @@ export interface PushStreamRequest {
   signal: AbortSignal;
   notify(method: string, params: Record<string, unknown>): Promise<void>;
   /** Whether the stream may still be told about its chat; checked before every send. */
-  allowed(): Promise<boolean>;
+  allowed(): Promise<{ renamedSlugNote: string | null } | null>;
 }
 
 export interface PushStreams {
@@ -89,18 +89,20 @@ export function createPushStreams(deps: {
           end();
         });
     };
-    const terminateIfDenied = async () => {
-      if (await request.allowed()) return false;
+    const checkAllowed = async () => {
+      const access = await request.allowed();
+      if (access) return access;
       await send("terminated", {
         error: { code: -32024, message: "This chat is no longer reachable from Meridian Flow." },
       });
       end();
-      return true;
+      return null;
     };
     const ringNow = async () => {
       for (const message of await waitingAfter(deps.selectPending, request.threadId, rungThrough)) {
-        if (await terminateIfDenied()) return;
-        await send("event", { ...inboxOccurrence(request.chat, message) });
+        const access = await checkAllowed();
+        if (!access) return;
+        await send("event", { ...inboxOccurrence(request.chat, message, access.renamedSlugNote) });
         rungThrough = message.seq;
       }
     };
@@ -116,7 +118,7 @@ export function createPushStreams(deps: {
       heartbeat = setTimeout(() => {
         heartbeat = undefined;
         step(async () => {
-          if (await terminateIfDenied()) return;
+          if (!(await checkAllowed())) return;
           await ringNow();
           if (ended) return;
           await send("heartbeat", { cursor: String(rungThrough) });

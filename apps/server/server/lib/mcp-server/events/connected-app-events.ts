@@ -84,11 +84,12 @@ export function createConnectedAppEvents(deps: {
     userId: UserId;
     chat: string;
     threadId: ThreadId;
-  }): Promise<boolean> {
+  }): Promise<{ renamedSlugNote: string | null } | null> {
     if (!(await deps.connectedApps.isGrantActive(target.connectedAppId, target.grantSid)))
-      return false;
-    const thread = await findChatByHandle(deps, target.userId, target.chat);
-    return thread?.id === target.threadId;
+      return null;
+    const found = await findChatByHandle(deps, target.userId, target.chat);
+    if (found?.thread.id !== target.threadId) return null;
+    return { renamedSlugNote: found.renamedSlugNote };
   }
 
   const push = createPushStreams({ selectPending: deps.selectPending, eventSink: deps.eventSink });
@@ -105,9 +106,9 @@ export function createConnectedAppEvents(deps: {
         'arguments takes one field, chat: the chat ID from space(command: "open").',
       );
     const handle = parseChatHandle(chat);
-    const thread = handle && (await findChatByHandle(deps, auth.userId, chat));
-    if (!handle || !thread) throw new ProtocolError(-32602, UNKNOWN_CHAT);
-    return { chat: formatChatHandle(handle), threadId: thread.id };
+    const found = handle && (await findChatByHandle(deps, auth.userId, chat));
+    if (!handle || !found) throw new ProtocolError(-32602, UNKNOWN_CHAT);
+    return { chat: formatChatHandle(handle), threadId: found.thread.id };
   }
 
   return {

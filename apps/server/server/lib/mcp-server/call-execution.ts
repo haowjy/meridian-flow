@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { meridianErrorFromSystem } from "@meridian/contracts/errors";
-import { parseChatHandle } from "@meridian/contracts/handles";
+import { formatChatHandle, parseChatHandle } from "@meridian/contracts/handles";
 import type { ProjectId, TurnBlockId, TurnId, UserId } from "@meridian/contracts/runtime";
 import {
   CONNECTED_APP_METADATA_KEY,
@@ -31,6 +31,7 @@ import {
 import type { ThreadRepositories } from "../../domains/threads/ports/index.js";
 import { flowMcpResponseId } from "../../shared/model-edit-ids.js";
 import type { McpContentBlock } from "./media-blocks.js";
+import { renamedSlugNote } from "./space-handles.js";
 import type { FlowMcpScope } from "./token.js";
 import { agentToolLimit, applyConnectedAppFixedArgs, isReadOnlyMcpCall } from "./tool-list.js";
 
@@ -124,27 +125,45 @@ export function createMcpCallExecutor(deps: McpCallExecutorDeps) {
     registration: ToolRegistration,
     args: Record<string, unknown>,
     caller: { userId: UserId; thread: Thread },
-  ): Promise<{ ok: true; args: Record<string, unknown> } | { ok: false; result: ToolCallResult }> {
+  ): Promise<
+    | { ok: true; args: Record<string, unknown>; renamedSlugNotes: string[] }
+    | { ok: false; result: ToolCallResult; renamedSlugNotes: string[] }
+  > {
     const next = { ...args };
+    const renamedSlugNotes: string[] = [];
     for (const key of registration.mcp?.chatRefArgs ?? []) {
       const value = next[key];
       const handle = typeof value === "string" ? parseChatHandle(value) : null;
       if (!handle) continue;
-      const projectId = await deps.spaceSlugs.resolve(handle.slug);
-      if (projectId === caller.thread.projectId) {
+      const resolved = await deps.spaceSlugs.resolve(handle.slug);
+      const slugNote =
+        resolved &&
+        !resolved.current &&
+        resolved.currentSlug &&
+        resolved.currentSlug !== handle.slug
+          ? renamedSlugNote(
+              handle.slug,
+              resolved.currentSlug,
+              formatChatHandle({ slug: resolved.currentSlug, ref: handle.ref }),
+            )
+          : null;
+      if (resolved?.projectId === caller.thread.projectId) {
+        if (slugNote) renamedSlugNotes.push(slugNote);
         next[key] = handle.ref;
         continue;
       }
-      const space = projectId && (await deps.projects.findForMember(projectId, caller.userId));
+      const space =
+        resolved && (await deps.projects.findForMember(resolved.projectId, caller.userId));
+      if (space && slugNote) renamedSlugNotes.push(slugNote);
       const error = space
         ? meridianErrorFromSystem(
             "thread_in_other_space",
             `${handle.ref} is in ${space.name}; messages and history stay in one Space: open that Space and call from its chat.`,
           )
         : meridianErrorFromSystem("thread_not_found", "Thread not found");
-      return { ok: false, result: errorResult(randomUUID(), error) };
+      return { ok: false, result: errorResult(randomUUID(), error), renamedSlugNotes };
     }
-    return { ok: true, args: next };
+    return { ok: true, args: next, renamedSlugNotes };
   }
 
   /**
@@ -155,6 +174,7 @@ export function createMcpCallExecutor(deps: McpCallExecutorDeps) {
   async function executeConnectedAppCall(input: {
     auth: { userId: UserId; clientLabel: string };
     thread: Thread;
+    renamedSlugNote?: string | null;
     agent: { slug: string | null; name: string | undefined; policy: ReadonlySet<string> };
     registration: ToolRegistration;
     name: string;
@@ -165,6 +185,8 @@ export function createMcpCallExecutor(deps: McpCallExecutorDeps) {
     const { auth, thread, name } = input;
     const projectId = thread.projectId as ProjectId;
     const lastFp = readMcpWorkspaceFingerprint(thread.metadata);
+    const slugNotes = new Set<string>();
+    if (input.renamedSlugNote) slugNotes.add(input.renamedSlugNote);
     // tools/list is fixed per connection, so a chat bound to an Agent can be offered a tool that
     // Agent doesn't use; the call answers with the Agent's limit instead of running. Record the
     // refusal as an external turn so the writer sees it in Flow and the chat appears in the
@@ -175,6 +197,7 @@ export function createMcpCallExecutor(deps: McpCallExecutorDeps) {
         userId: auth.userId,
         thread,
       });
+      for (const note of localArgs.renamedSlugNotes) slugNotes.add(note);
       result = localArgs.ok
         ? await runTool({ ...input, strippedArgs: localArgs.args })
         : localArgs.result;
@@ -212,6 +235,7 @@ export function createMcpCallExecutor(deps: McpCallExecutorDeps) {
       afterBinding.workspaceFingerprint !== undefined &&
       afterBinding.workspaceFingerprint !== lastFp;
     const updateSections: string[] = [];
+    if (slugNotes.size > 0) updateSections.push([...slugNotes].join("\n"));
     if (workspaceChanged) {
       const workspace = (await deps.workContext.renderWorkspace({ threadId: thread.id })).trim();
       if (workspace) updateSections.push(workspace);

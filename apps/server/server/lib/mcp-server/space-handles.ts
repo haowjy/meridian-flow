@@ -13,6 +13,7 @@ import type {
 } from "../../domains/projects/index.js";
 import {
   composeConnectedAppGuide,
+  systemUpdate,
   type ToolRegistry,
   type WorkContextReader,
 } from "../../domains/runtime/index.js";
@@ -53,6 +54,16 @@ export const SPACE_TOOL_DEFINITION: ListToolsResult["tools"][number] = {
   },
 };
 
+export function renamedSlugNote(from: string, to: string, replacement = to): string {
+  return `\`${from}\` is now \`${to}\`: use \`${replacement}\` from now on.`;
+}
+
+export interface FoundChatByHandle {
+  thread: Thread;
+  /** Set when the handle resolved through an old, redirecting Space slug. */
+  renamedSlugNote: string | null;
+}
+
 /**
  * The connected-app chat a handle names, while `userId` may still read it. Tool calls and every
  * Events send go through this one rule: parse `<slug>/<ref>`, resolve the slug to whichever Space
@@ -66,12 +77,22 @@ export async function findChatByHandle(
   },
   userId: UserId,
   rawChat: string,
-): Promise<Thread | null> {
+): Promise<FoundChatByHandle | null> {
   const handle = parseChatHandle(rawChat);
-  const projectId = handle && (await deps.spaceSlugs.resolve(handle.slug));
-  return handle && projectId
-    ? deps.threads.findConnectedAppChat(userId, projectId, handle.ref)
-    : null;
+  if (!handle) return null;
+  const resolved = await deps.spaceSlugs.resolve(handle.slug);
+  if (!resolved) return null;
+  const thread = await deps.threads.findConnectedAppChat(userId, resolved.projectId, handle.ref);
+  if (!thread) return null;
+  const note =
+    !resolved.current && resolved.currentSlug && resolved.currentSlug !== handle.slug
+      ? renamedSlugNote(
+          handle.slug,
+          resolved.currentSlug,
+          formatChatHandle({ slug: resolved.currentSlug, ref: handle.ref }),
+        )
+      : null;
+  return { thread, renamedSlugNote: note };
 }
 
 function formatSpacesList(
@@ -163,16 +184,30 @@ export function createSpaceHandleResolver(deps: SpaceHandleResolverDeps) {
   async function resolveSpaceForAccount(
     userId: UserId,
     spaceArg: string | undefined,
-  ): Promise<{ ok: true; project: OpenedSpace } | { ok: false; message: string }> {
+  ): Promise<
+    | { ok: true; project: OpenedSpace; renamedSlug: { from: string; to: string } | null }
+    | { ok: false; message: string }
+  > {
     const { all, visible } = await listAccessibleSpaces(userId);
-    const opened = (project: OpenedSpace) => ({
+    const opened = (
+      project: OpenedSpace,
+      renamedSlug: { from: string; to: string } | null = null,
+    ) => ({
       ok: true as const,
       project: { id: project.id as ProjectId, name: project.name, role: project.role },
+      renamedSlug,
     });
     if (spaceArg) {
       const keyed = await deps.spaceSlugs.resolve(spaceArg);
-      const byKey = keyed && all.find((project) => project.id === keyed);
-      if (byKey) return opened(byKey);
+      const byKey = keyed && all.find((project) => project.id === keyed.projectId);
+      if (byKey) {
+        const from = spaceArg.toLowerCase();
+        const renamedSlug =
+          !keyed.current && keyed.currentSlug && keyed.currentSlug !== from
+            ? { from, to: keyed.currentSlug }
+            : null;
+        return opened(byKey, renamedSlug);
+      }
       const exactNameMatches = all.filter((project) => project.name === spaceArg);
       if (exactNameMatches.length === 1 && exactNameMatches[0]) return opened(exactNameMatches[0]);
       if (exactNameMatches.length > 1) {
@@ -206,14 +241,16 @@ export function createSpaceHandleResolver(deps: SpaceHandleResolverDeps) {
   async function resolveMcpChatHandle(
     userId: UserId,
     rawChat: string,
-  ): Promise<{ ok: true; thread: Thread } | { ok: false; message: string }> {
-    const thread = await findChatByHandle(
+  ): Promise<
+    { ok: true; thread: Thread; renamedSlugNote: string | null } | { ok: false; message: string }
+  > {
+    const found = await findChatByHandle(
       { spaceSlugs: deps.spaceSlugs, threads: deps.threadRepos.threads },
       userId,
       rawChat,
     );
-    if (!thread) return { ok: false, message: UNKNOWN_CHAT };
-    return { ok: true, thread };
+    if (!found) return { ok: false, message: UNKNOWN_CHAT };
+    return { ok: true, thread: found.thread, renamedSlugNote: found.renamedSlugNote };
   }
 
   async function createSessionThread(
@@ -357,29 +394,33 @@ export function createSpaceHandleResolver(deps: SpaceHandleResolverDeps) {
           binding.workspaceFingerprint,
         );
       }
-      return {
-        content: [
-          {
-            type: "text",
-            text: JSON.stringify(
-              {
-                chat,
-                space: resolvedSpace.project.name,
-                agent: agent?.name ?? "No Agent",
-                agents: chatAgents(catalog).map(({ name, description }) => ({
-                  name,
-                  description,
-                })),
-                workspace,
-              },
-              null,
-              2,
-            ),
-          },
-          { type: "text", text: guide },
-        ],
-        isError: false,
-      };
+      const content: CallToolResult["content"] = [
+        {
+          type: "text",
+          text: JSON.stringify(
+            {
+              chat,
+              space: resolvedSpace.project.name,
+              agent: agent?.name ?? "No Agent",
+              agents: chatAgents(catalog).map(({ name, description }) => ({
+                name,
+                description,
+              })),
+              workspace,
+            },
+            null,
+            2,
+          ),
+        },
+        { type: "text", text: guide },
+      ];
+      if (resolvedSpace.renamedSlug && slugged.slug !== resolvedSpace.renamedSlug.from) {
+        content.push({
+          type: "text",
+          text: systemUpdate(renamedSlugNote(resolvedSpace.renamedSlug.from, slugged.slug)),
+        });
+      }
+      return { content, isError: false };
     }
     return {
       content: [
