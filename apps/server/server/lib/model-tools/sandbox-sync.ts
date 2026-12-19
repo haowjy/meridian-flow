@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { LinkShowing, ObservationFrontier } from "@meridian/agent-edit/integration";
 import type { DocumentId, ThreadId } from "@meridian/contracts";
-import { isReservedCommentPath } from "@meridian/contracts/address";
+import { isReservedCommentPath, parseToolAddress } from "@meridian/contracts/address";
 import {
   type DocumentFileType,
   documentFileTypeFor,
@@ -204,6 +204,14 @@ function* batchBySize<T extends { sizeBytes?: number }>(items: readonly T[]): Ge
   if (batch.length > 0) yield batch;
 }
 
+/** True when a `port.list` entry belongs to the Space tree rather than comments or synthetic `.meridian` mounts. */
+function isSpaceTreeEntry(uri: string): boolean {
+  if (isReservedCommentPath(uri)) return false;
+  const parsed = parseToolAddress(uri);
+  if (!parsed || parsed.mount.kind !== "space") return false;
+  return parsed.path !== ".meridian/works" && parsed.path !== ".meridian/chats";
+}
+
 export async function pullSpaceIntoSandbox(
   deps: ToolWiringDeps,
   call: ToolCall,
@@ -238,7 +246,7 @@ export async function pullSpaceIntoSandbox(
     const listed = await port.list(address === "" ? "/" : address);
     if (!listed.ok) return false;
 
-    const entries = listed.value.entries.filter((entry) => !isReservedCommentPath(entry.uri));
+    const entries = listed.value.entries.filter((entry) => isSpaceTreeEntry(entry.uri));
     const fileIds = entries.flatMap((entry) =>
       entry.kind === "file" && entry.documentId ? [entry.documentId as DocumentId] : [],
     );
