@@ -1,26 +1,25 @@
+import { normalizeOutsideChatHandle } from "@meridian/contracts/handles";
 import type { ConnectedAppId } from "@meridian/contracts/mcp";
 import type { ThreadId, UserId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { ProtocolError, type Server } from "@modelcontextprotocol/server";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
-import type { ConnectedAppStore, EventSubscriptionStore } from "../../../domains/mcp/index.js";
+import type {
+  ConnectedAppStore,
+  EventSubscriptionStore,
+  OutsideHandles,
+} from "../../../domains/mcp/index.js";
 import {
   type EventSink,
   emitEvent,
   unknownToEventPayload,
 } from "../../../domains/observability/index.js";
-import type { SpaceSlugs } from "../../../domains/projects/index.js";
 import type { ClientWaker } from "../../../domains/runtime/index.js";
 import type { ThreadRepository } from "../../../domains/threads/ports/index.js";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import type { Authorized } from "../auth.js";
-import {
-  findChatByHandle,
-  formatChatHandle,
-  parseChatHandle,
-  UNKNOWN_CHAT,
-} from "../space-handles.js";
+import { findChatByHandle, UNKNOWN_CHAT } from "../space-handles.js";
 import {
   chatArguments,
   INBOX_EVENT_NAME,
@@ -72,7 +71,7 @@ export function createConnectedAppEvents(deps: {
   store: EventSubscriptionStore;
   connectedApps: Pick<ConnectedAppStore, "isGrantActive">;
   threads: Pick<ThreadRepository, "findConnectedAppChat">;
-  spaceSlugs: Pick<SpaceSlugs, "resolve">;
+  outsideHandles: Pick<OutsideHandles, "resolve">;
   selectPending: WaitingReader;
   eventSink: EventSink;
   track: (work: Promise<unknown>, name: string) => void;
@@ -108,10 +107,10 @@ export function createConnectedAppEvents(deps: {
         -32602,
         'arguments takes one field, chat: the chat ID from space(command: "open").',
       );
-    const handle = parseChatHandle(chat);
-    const thread = handle && (await findChatByHandle(deps, auth.userId, chat));
-    if (!handle || !thread) throw new ProtocolError(-32602, UNKNOWN_CHAT);
-    return { chat: formatChatHandle(handle), threadId: thread.id };
+    const normalized = normalizeOutsideChatHandle(chat);
+    const thread = normalized && (await findChatByHandle(deps, auth.userId, normalized));
+    if (!normalized || !thread) throw new ProtocolError(-32602, UNKNOWN_CHAT);
+    return { chat: normalized, threadId: thread.id };
   }
 
   return {

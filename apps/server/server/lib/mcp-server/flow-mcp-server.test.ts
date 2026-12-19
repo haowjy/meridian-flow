@@ -102,6 +102,7 @@ describe("WorkOS first-connect MCP provisioning", () => {
       resolveWorkOsUser: options.resolveWorkOsUser,
       projects: {} as FlowMcpServerDeps["projects"],
       spaceSlugs: {} as FlowMcpServerDeps["spaceSlugs"],
+      outsideHandles: {} as FlowMcpServerDeps["outsideHandles"],
       workRepo: {} as FlowMcpServerDeps["workRepo"],
       threadRepos: {} as FlowMcpServerDeps["threadRepos"],
       blocks: {} as FlowMcpServerDeps["blocks"],

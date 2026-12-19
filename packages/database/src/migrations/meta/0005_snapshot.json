@@ -1,5 +1,5 @@
 {
-  "id": "3b10eeac-1f5d-4774-82b2-bf64473df7a0",
+  "id": "f9dbf2fa-80c2-49db-a182-bb20cda9a7fc",
   "prevId": "8e18ecf2-a87e-4cdb-a120-a25fafec7484",
   "version": "7",
   "dialect": "postgresql",
@@ -7433,8 +7433,40 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.issued_slugs": {
-      "name": "issued_slugs",
+    "public.outside_handles": {
+      "name": "outside_handles",
+      "schema": "",
+      "columns": {
+        "handle": {
+          "name": "handle",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "thread_id": {
+          "name": "thread_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "issued_at": {
+          "name": "issued_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.slugs": {
+      "name": "slugs",
       "schema": "",
       "columns": {
         "scope": {
@@ -7455,15 +7487,15 @@
           "primaryKey": false,
           "notNull": true
         },
-        "suffix": {
-          "name": "suffix",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
         "target": {
           "name": "target",
           "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "current": {
+          "name": "current",
+          "type": "boolean",
           "primaryKey": false,
           "notNull": true
         },
@@ -7476,8 +7508,8 @@
         }
       },
       "indexes": {
-        "issued_slugs_base_suffix": {
-          "name": "issued_slugs_base_suffix",
+        "slugs_current_target": {
+          "name": "slugs_current_target",
           "columns": [
             {
               "expression": "scope",
@@ -7486,13 +7518,35 @@
               "nulls": "last"
             },
             {
-              "expression": "base",
+              "expression": "target",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"slugs\".\"current\"",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "slugs_target_base": {
+          "name": "slugs_target_base",
+          "columns": [
+            {
+              "expression": "scope",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
             },
             {
-              "expression": "suffix",
+              "expression": "target",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "base",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -7506,25 +7560,15 @@
       },
       "foreignKeys": {},
       "compositePrimaryKeys": {
-        "issued_slugs_scope_slug_pk": {
-          "name": "issued_slugs_scope_slug_pk",
+        "slugs_scope_slug_pk": {
+          "name": "slugs_scope_slug_pk",
           "columns": [
             "scope",
             "slug"
           ]
         }
       },
-      "uniqueConstraints": {
-        "issued_slugs_target_base": {
-          "name": "issued_slugs_target_base",
-          "nullsNotDistinct": false,
-          "columns": [
-            "scope",
-            "target",
-            "base"
-          ]
-        }
-      },
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false

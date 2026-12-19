@@ -40,8 +40,8 @@
     {
       "idx": 5,
       "version": "7",
-      "when": 1797650646578,
-      "tag": "0005_issued_slugs",
+      "when": 1797651381670,
+      "tag": "0005_slugs_and_outside_handles",
       "breakpoints": true
     }
   ]

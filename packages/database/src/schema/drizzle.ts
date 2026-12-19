@@ -6,7 +6,6 @@ export * from "./content";
 export * from "./document-edits";
 export * from "./drafts";
 export * from "./imports";
-export * from "./issued-slugs";
 export * from "./loro";
 export * from "./marketplace";
 export * from "./mcp";
@@ -16,6 +15,7 @@ export * from "./provider-credentials";
 export * from "./recent-documents";
 export * from "./results";
 export * from "./secrets-sealing";
+export * from "./slugs";
 
 export * from "./space-sharing";
 export * from "./thread-asks";

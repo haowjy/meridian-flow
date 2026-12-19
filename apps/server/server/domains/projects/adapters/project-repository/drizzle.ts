@@ -14,6 +14,7 @@ import {
   currentDrizzleDb,
   runInDrizzleTransaction,
 } from "../../../../shared/drizzle-transaction.js";
+import { issueSpaceSlug, releaseSpaceSlug } from "../../../../shared/space-slugs.js";
 import { isUuid } from "../../../../shared/uuid.js";
 import type { FileAccessChanges } from "../../../file-policy/index.js";
 import { LIVE_TREE, type TreeListStore, visibleDocuments } from "../../../tree/index.js";
@@ -87,6 +88,7 @@ export function createDrizzleProjectRepository(
             });
           }
           await deps.ensureNoWork(row.id);
+          await issueSpaceSlug(tx, { id: row.id, name: row.name });
           return mapProject(row);
         },
       );
@@ -165,6 +167,7 @@ export function createDrizzleProjectRepository(
           .where(eq(projects.id, id))
           .returning();
         if (!row) throw new Error(`Project not found: ${id}`);
+        await issueSpaceSlug(currentDrizzleDb(db), { id: row.id, name: row.name });
         return mapProject(row);
       };
       const scope = { label: "project.rename", writeKeys: { projects: [id] } };
@@ -192,6 +195,7 @@ export function createDrizzleProjectRepository(
             .where(eq(projects.id, id))
             .returning();
           if (!row) throw new Error(`Project not found: ${id}`);
+          await releaseSpaceSlug(activeDb, row.id);
           await deps.fileAccessChanges.publish({ projectId: row.id });
           return mapProject(row);
         },
@@ -208,6 +212,7 @@ export function createDrizzleProjectRepository(
             .where(eq(projects.id, id))
             .returning();
           if (!row) throw new Error(`Project not found: ${id}`);
+          await issueSpaceSlug(currentDrizzleDb(db), { id: row.id, name: row.name });
           return mapProject(row);
         },
       );

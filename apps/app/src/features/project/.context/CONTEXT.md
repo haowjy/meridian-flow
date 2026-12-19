@@ -19,7 +19,8 @@ are separate from [address admission](editor-document-lifecycle.md). See also
 
 ## The Space in the URL
 
-`/spaces/<key>/…` takes the Space's UUID or any slug it was ever issued; inside the app the Space
+`/spaces/<key>/…` takes the Space's UUID, its current slug, or an old slug that no other Space has
+taken over; inside the app the Space
 is always its UUID. The `$space` loader resolves the key (the router's
 [key record](../routing/space-keys.ts), else `GET /api/projects/<key>`) and redirects to the
 current slug before loading anything else; anything that needs "the Space in the URL" reads the

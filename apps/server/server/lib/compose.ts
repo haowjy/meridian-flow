@@ -102,6 +102,7 @@ import {
   createDrizzleConnectedAppStore,
   createDrizzleConnectionStore,
   createDrizzleEventSubscriptionStore,
+  createDrizzleOutsideHandles,
   createMcpConnections,
   createTokenCipher,
   type McpConnections,
@@ -663,6 +664,7 @@ export async function createProductionApp(input: {
     ensureNoWork: (projectId) => workRepo.ensureNoWork(projectId),
   });
   const spaceSlugs = createDrizzleSpaceSlugs(db);
+  const outsideHandles = createDrizzleOutsideHandles(db);
   const workAuthorityResolver = createDrizzleProjectWorkAuthorityResolver(db);
   const accountSettings = createDrizzleAccountSettingsRepository({ db });
   const secretsSealingKey = resolveSecretsSealingKey(environment);
@@ -1162,7 +1164,7 @@ export async function createProductionApp(input: {
     }),
     connectedApps,
     threads: threadRepos.threads,
-    spaceSlugs,
+    outsideHandles,
     selectPending: (threadId) => delivery.selectPending(threadId),
     eventSink,
     track: (work, name) => void backgroundTasks.track(work, name),
@@ -1572,6 +1574,7 @@ export async function createProductionApp(input: {
     resolveWorkOsUser: resolveWorkOsUserById,
     projects: projectRepo,
     spaceSlugs,
+    outsideHandles,
     workRepo,
     threadRepos,
     blocks: threadRepos.blocks,

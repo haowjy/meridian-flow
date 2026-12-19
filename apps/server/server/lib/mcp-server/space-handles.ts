@@ -1,9 +1,10 @@
-import { parseThreadRef } from "@meridian/contracts";
 import type { AgentCatalog, AgentCatalogItem, AgentSelection } from "@meridian/contracts/agents";
+import { normalizeOutsideChatHandle } from "@meridian/contracts/handles";
 import type { ProjectId, UserId } from "@meridian/contracts/runtime";
 import { CONNECTED_APP_METADATA_KEY, NO_OVERRIDES, type Thread } from "@meridian/contracts/threads";
 import type { CallToolResult, ListToolsResult } from "@modelcontextprotocol/server";
 import { HTTPError } from "nitro/h3";
+import type { OutsideHandles } from "../../domains/mcp/index.js";
 import type { EventSink } from "../../domains/observability/index.js";
 import type { AgentRevisionStore, BoundAgentCatalog } from "../../domains/packages/index.js";
 import type {
@@ -17,7 +18,6 @@ import {
   type WorkContextReader,
 } from "../../domains/runtime/index.js";
 import type { ThreadRepositories, ThreadRepository } from "../../domains/threads/ports/index.js";
-import { isUuid } from "../../shared/uuid.js";
 import { createThreadForProject } from "../thread-creation.js";
 import { CONNECTED_APP_MCP_POLICY, mcpToolList } from "./tool-list.js";
 
@@ -54,45 +54,23 @@ export const SPACE_TOOL_DEFINITION: ListToolsResult["tools"][number] = {
   },
 };
 
-// One lowercase letter and a number from 1, case forgiven and leading zeros dropped (`C014` → `c14`).
-const CHAT_HANDLE_PATTERN = /^@?([a-z0-9]+(?:-[a-z0-9]+)*)\/([a-z])0*([1-9]\d*)$/i;
-
-export type ChatHandle = { slug: string; ref: string };
-
 /**
- * A chat ID across Spaces, `<space slug>/<chat ref>`, as the model typed it, or null when it isn't
- * one. The retired `a3f2:c14` and `chat-14` forms and bare UUIDs never parse.
- */
-export function parseChatHandle(value: string): ChatHandle | null {
-  const match = CHAT_HANDLE_PATTERN.exec(value.trim());
-  if (!match?.[1] || !match[2] || !match[3]) return null;
-  const slug = match[1].toLowerCase();
-  const ref = `${match[2].toLowerCase()}${match[3]}`;
-  return isUuid(slug) || !parseThreadRef(ref) ? null : { slug, ref };
-}
-
-export function formatChatHandle(handle: ChatHandle): string {
-  return `${handle.slug}/${handle.ref}`;
-}
-
-/**
- * The connected-app chat a handle names, while `userId` may still read it. Tool calls and every
- * Events send go through this one rule. Only a chat this user opened over MCP answers: an in-app
- * chat's ref names no connected-app chat.
+ * The connected-app chat a recorded outside handle names, while `userId` may still read it.
+ * Tool calls and every Events send go through this one rule: normalize the handle, look up the
+ * whole string in `outside_handles`, then verify it is a connected-app chat this user opened and
+ * may still read. Never split into slug plus ref.
  */
 export async function findChatByHandle(
   deps: {
-    spaceSlugs: Pick<SpaceSlugs, "resolve">;
+    outsideHandles: Pick<OutsideHandles, "resolve">;
     threads: Pick<ThreadRepository, "findConnectedAppChat">;
   },
   userId: UserId,
   rawChat: string,
 ): Promise<Thread | null> {
-  const handle = parseChatHandle(rawChat);
-  const projectId = handle && (await deps.spaceSlugs.resolve(handle.slug));
-  return handle && projectId
-    ? deps.threads.findConnectedAppChat(userId, projectId, handle.ref)
-    : null;
+  const handle = normalizeOutsideChatHandle(rawChat);
+  const threadId = handle && (await deps.outsideHandles.resolve(handle));
+  return threadId ? deps.threads.findConnectedAppChat(userId, threadId) : null;
 }
 
 function formatSpacesList(
@@ -153,6 +131,7 @@ function findChatAgent(
 export interface SpaceHandleResolverDeps {
   projects: ProjectRepository;
   spaceSlugs: SpaceSlugs;
+  outsideHandles: OutsideHandles;
   workRepo: WorkRepository;
   threadRepos: Pick<ThreadRepositories, "threads" | "threadWorks" | "transaction">;
   workContext: Pick<WorkContextReader, "readBinding" | "renderWorkspace">;
@@ -179,7 +158,7 @@ export function createSpaceHandleResolver(deps: SpaceHandleResolverDeps) {
     return formatSpacesList(await deps.spaceSlugs.withSlugs(spaces));
   }
 
-  /** A UUID, then any slug the Space ever had, then an exact name; only Spaces `userId` may read. */
+  /** A UUID, then a slug (current or redirecting old slug), then an exact name; only Spaces `userId` may read. */
   async function resolveSpaceForAccount(
     userId: UserId,
     spaceArg: string | undefined,
@@ -228,7 +207,7 @@ export function createSpaceHandleResolver(deps: SpaceHandleResolverDeps) {
     rawChat: string,
   ): Promise<{ ok: true; thread: Thread } | { ok: false; message: string }> {
     const thread = await findChatByHandle(
-      { spaceSlugs: deps.spaceSlugs, threads: deps.threadRepos.threads },
+      { outsideHandles: deps.outsideHandles, threads: deps.threadRepos.threads },
       userId,
       rawChat,
     );
@@ -343,9 +322,10 @@ export function createSpaceHandleResolver(deps: SpaceHandleResolverDeps) {
         throw error;
       }
       if (!thread.ref) throw new Error(`Connected-app chat ${thread.id} has no ref`);
-      const chat = formatChatHandle({
+      const chat = await deps.outsideHandles.record({
         slug: await deps.spaceSlugs.issue(resolvedSpace.project),
         ref: thread.ref,
+        threadId: thread.id,
       });
       const connectedAppTools = await mcpToolList({
         toolRegistry: deps.toolRegistry,

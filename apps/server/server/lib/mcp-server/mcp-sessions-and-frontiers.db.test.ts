@@ -576,8 +576,8 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
       ).first,
     ).toBe("Thread not found (thread_not_found)");
 
-    // Rename issues a slug from the new title; the old one keeps resolving, and renaming back
-    // reuses the slug that title already had.
+    // Rename issues a slug from the new title; the old one keeps redirecting until taken, and
+    // renaming back before takeover reuses the Space's own row.
     const renamedTitle = uniqueTitle("Ember Vale");
     await app.projectRepo.rename(spaceA.id as ProjectId, renamedTitle);
     expect(await app.spaceSlugs.issue({ id: spaceA.id as ProjectId, name: renamedTitle })).toBe(
@@ -588,41 +588,81 @@ describe("connected-app MCP per-session threads and observation frontiers (postg
     await app.projectRepo.rename(spaceA.id as ProjectId, titleA);
     expect(await app.spaceSlugs.issue({ id: spaceA.id as ProjectId, name: titleA })).toBe(slugA);
 
-    // A deleted Space's slug is never issued again: the next Space with its title takes `-2`,
-    // and the old slug and chat IDs reach nothing.
-    await app.projectRepo.softDelete(spaceB.id as ProjectId);
-    const spaceB2 = await app.projectRepo.create({ userId, title: titleB });
-    expect(await app.spaceSlugs.issue({ id: spaceB2.id as ProjectId, name: titleB })).toBe(
-      `${slugB}-2`,
+    // Rename A away again, then let another Space take over A's old slug:
+    // - the slug now resolves to the new holder;
+    // - A's recorded handle still reaches A's chat;
+    // - the new holder's c1 gets the `~2` twin handle so handles never collide.
+    await app.projectRepo.rename(spaceA.id as ProjectId, renamedTitle);
+    const spaceTakeover = await app.projectRepo.create({ userId, title: titleA });
+    expect(await app.spaceSlugs.issue({ id: spaceTakeover.id as ProjectId, name: titleA })).toBe(
+      slugA,
     );
+    const openTakeover = await chatIn(userId, slugA);
+    expect(openTakeover.chat).toBe(`${slugA}~2/c1`);
+    expect(
+      (
+        await callMcpTool(app, userId, "write", {
+          chat: openTakeover.chat,
+          path: "OnlyInTakeover",
+          content: "OnlyInTakeover",
+        })
+      ).isError,
+    ).toBe(false);
+    expect((await callMcpTool(app, userId, "ls", { chat: openTakeover.chat })).text).toContain(
+      "OnlyInTakeover",
+    );
+    expect((await callMcpTool(app, userId, "ls", { chat: openA.chat })).text).toContain("OnlyInA");
+    expect((await callMcpTool(app, userId, "ls", { chat: openA.chat })).text).not.toContain(
+      "OnlyInTakeover",
+    );
+    expect(
+      (
+        await callMcpTool(app, userId, "thread_history", {
+          chat: openTakeover.chat,
+          ref: openA.chat,
+        })
+      ).first,
+    ).toBe(
+      `c1 is in ${renamedTitle}; messages and history stay in one Space: open that Space and call from its chat. (thread_in_other_space)`,
+    );
+
+    // A deleted Space's slug can be taken by a new Space, while the deleted Space's recorded
+    // chat handle reaches nothing and the new holder's c1 gets the twin mark.
+    await app.projectRepo.softDelete(spaceB.id as ProjectId);
     expect((await callMcpTool(app, userId, "ls", { chat: openB.chat })).text).toBe(
       UNKNOWN_CHAT_ERROR,
     );
     expect(
       (await callMcpTool(app, userId, "space", { command: "open", space: slugB })).text,
     ).toMatch(/^Space ".*" not found/);
+    const spaceB2 = await app.projectRepo.create({ userId, title: titleB });
+    expect(await app.spaceSlugs.issue({ id: spaceB2.id as ProjectId, name: titleB })).toBe(slugB);
+    expect((await callMcpTool(app, userId, "ls", { chat: openB.chat })).text).toBe(
+      UNKNOWN_CHAT_ERROR,
+    );
+    expect((await chatIn(userId, slugB)).chat).toBe(`${slugB}~2/c1`);
 
     // A slug another base holds is stepped past (`Tome 2` holds what the second `Tome` would take),
-    // and concurrent first reads of one Space agree on one slug.
+    // and concurrent issues on the same Spaces agree on one slug per Space.
     const titleC = uniqueTitle("Tome");
     const slugC = slugOf(titleC);
     const tome2 = await app.projectRepo.create({ userId, title: `${titleC} 2` });
     expect(await app.spaceSlugs.issue({ id: tome2.id as ProjectId, name: tome2.name })).toBe(
       `${slugC}-2`,
     );
-    const tomes = await Promise.all(
-      [1, 2, 3].map(() => app.projectRepo.create({ userId, title: titleC })),
+    const rawTomeIds = [
+      randomUUID() as ProjectId,
+      randomUUID() as ProjectId,
+      randomUUID() as ProjectId,
+    ];
+    for (const id of rawTomeIds) {
+      await db.insert(schema.projects).values({ id, userId, name: titleC });
+    }
+    const concurrent = await Promise.all(
+      [...rawTomeIds, ...rawTomeIds].map((id) => app.spaceSlugs.issue({ id, name: titleC })),
     );
-    const firstReads = await Promise.all(
-      [...tomes, ...tomes].map(async (space) => {
-        const [slugged] = await app.spaceSlugs.withSlugs([
-          { id: space.id as ProjectId, name: space.name },
-        ]);
-        return slugged?.slug;
-      }),
-    );
-    expect(firstReads.slice(0, 3)).toEqual(firstReads.slice(3));
-    expect([...firstReads.slice(0, 3)].sort()).toEqual([slugC, `${slugC}-3`, `${slugC}-4`]);
+    expect(concurrent.slice(0, 3)).toEqual(concurrent.slice(3));
+    expect([...concurrent.slice(0, 3)].sort()).toEqual([slugC, `${slugC}-3`, `${slugC}-4`]);
   });
 
   it("3b. resolves a shared Space for a member until access is lost; retired chat IDs never parse; Viewers get 403", async () => {

@@ -2,6 +2,7 @@ export { createDrizzleCallStore } from "./adapters/drizzle/call-store.js";
 export { createDrizzleConnectedAppStore } from "./adapters/drizzle/connected-app-store.js";
 export { createDrizzleConnectionStore } from "./adapters/drizzle/connection-store.js";
 export { createDrizzleEventSubscriptionStore } from "./adapters/drizzle/event-subscription-store.js";
+export { createDrizzleOutsideHandles } from "./adapters/drizzle/outside-handles.js";
 export {
   type ConnectionBake,
   type ConnectionBaker,
@@ -40,3 +41,4 @@ export type {
   EventSubscription,
   EventSubscriptionStore,
 } from "./ports/event-subscription-store.js";
+export type { OutsideHandles } from "./ports/outside-handles.js";

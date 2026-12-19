@@ -255,7 +255,7 @@ export interface PromptBake {
   createdAt: string;
 }
 
-export { formatThreadRef, parseThreadRef } from "../handles.js";
+export { formatThreadRef, normalizeThreadRef, parseThreadRef } from "../handles.js";
 export { blockContentRecord } from "./block-content-record.js";
 export { blockPlainText } from "./block-plain-text.js";
 export type {

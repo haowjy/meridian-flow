@@ -1,12 +1,11 @@
+import { isUuid } from "@meridian/contracts/request-id";
 import { type AnyRouter, redirect, useRouter, useRouterState } from "@tanstack/react-router";
 import { useMemo } from "react";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-
 /**
- * The keys this router has seen name each Space: every slug a Space was ever issued keeps naming
- * it, so an entry never goes wrong, only stale. Lives in router context, one per router, never in
- * a module: server rendering serves many writers from one process.
+ * The keys this router has seen name each Space. An entry can go stale after a rename or takeover,
+ * in which case the loader redirects to the Space's current slug. Lives in router context, one per
+ * router, never in a module: server rendering serves many writers from one process.
  */
 export type SpaceKeyRecord = { ids: Map<string, string>; slugs: Map<string, string> };
 
@@ -122,7 +121,7 @@ export function spaceKeys(
   const listed = fallback?.listedSpaces ?? null;
   const idOf = (key: string) => {
     const lower = key.toLowerCase();
-    if (UUID.test(lower)) return lower;
+    if (isUuid(lower)) return lower;
     if (active && (active.key.toLowerCase() === lower || active.slug === lower)) {
       return active.projectId;
     }

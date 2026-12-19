@@ -283,7 +283,8 @@ export interface ThreadRepository {
     ref: string,
   ): Promise<Thread | null>;
   /** The connected-app chat `ref` in the Space, if `userId` opened it and may read it now. */
-  findConnectedAppChat(userId: UserId, projectId: ProjectId, ref: string): Promise<Thread | null>;
+  /** The connected-app chat `userId` opened with this id, while they may still read it. */
+  findConnectedAppChat(userId: UserId, threadId: ThreadId): Promise<Thread | null>;
   findProjectIdByIdIncludingDeleted(id: ThreadId): Promise<ProjectId | null>;
   lockByIdIncludingDeleted(
     id: ThreadId,

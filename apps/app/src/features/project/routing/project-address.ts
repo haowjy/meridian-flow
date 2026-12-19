@@ -11,6 +11,7 @@ import {
   type ProjectContextTreeScheme,
   sourceAddress,
 } from "@meridian/contracts/protocol";
+import { isUuid } from "@meridian/contracts/request-id";
 import { isSettingsSection, type SettingsSection } from "@/features/account/settings-sections";
 import type { SpaceKeys } from "./space-keys";
 
@@ -48,11 +49,8 @@ export type ParsedProjectAddress =
   | { kind: "invalid"; reason: string };
 const RECOGNIZED_QUERY = new Set(["owner", "item", "review", "compare", "change", "settings"]);
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 function uuid(value: string | undefined): string | null {
-  const normalized = value?.toLowerCase();
-  return normalized && UUID.test(normalized) ? normalized : null;
+  return value && isUuid(value) ? value.toLowerCase() : null;
 }
 
 export type ScratchOwnerKey = `work:${string}` | `lineage:${string}`;
