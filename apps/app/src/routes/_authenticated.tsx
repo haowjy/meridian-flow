@@ -1,4 +1,4 @@
-import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
+import { createFileRoute, Outlet, redirect, useRouter } from "@tanstack/react-router";
 import { getAuth } from "@workos/authkit-tanstack-react-start";
 import { lazy, type ReactNode, Suspense, useEffect } from "react";
 import { AccountComposition } from "@/client/account/account-composition";
@@ -22,6 +22,7 @@ import { installTraceCapture } from "@/features/debug/trace/install-trace-captur
 import { ImportsProvider } from "@/features/import/ImportsProvider";
 import { useProjectSurfacePrefsStore } from "@/features/project/layout";
 import { parseProjectAddress } from "@/features/project/routing/project-address";
+import { recordSpaceKey, routerSpaceKeys } from "@/features/project/routing/space-keys";
 import { originalBrowserSearch } from "@/router-search";
 import { PERSISTENT_SHELL_OPTIONS } from "@/router-shell";
 import { loadAccountSettingsWithDeadline } from "./authenticated-account-settings";
@@ -48,7 +49,7 @@ export const Route = createFileRoute("/_authenticated")({
   validateSearch: (search: Record<string, unknown>): { settings?: SettingsSection } => ({
     settings: isSettingsSection(search.settings) ? search.settings : undefined,
   }),
-  loader: async ({ location }) => {
+  loader: async ({ location, context }) => {
     const { user: workosUser } = await getAuth();
     if (!workosUser) {
       const path = `${location.pathname}${originalBrowserSearch(location.search)}`;
@@ -68,6 +69,8 @@ export const Route = createFileRoute("/_authenticated")({
     ]);
     if (projectsResult.status === "rejected") {
       console.error("Failed to load project list during SSR:", projectsResult.reason);
+    } else {
+      for (const project of projectsResult.value) recordSpaceKey(context.spaceKeys, project);
     }
     const currentUser = {
       ...authMe.user,
@@ -85,10 +88,15 @@ export const Route = createFileRoute("/_authenticated")({
 
 function AuthenticatedLayout() {
   const { projects, user } = Route.useLoaderData();
+  const router = useRouter();
   useSessionCheckOnReconnect();
   bindAccountRecents(user.userId);
   bindChatSubmissions(user.userId, (id) => {
-    const route = parseProjectAddress(window.location.pathname, window.location.search);
+    const route = parseProjectAddress(
+      window.location.pathname,
+      window.location.search,
+      routerSpaceKeys(router),
+    );
     if (route.kind !== "valid") return false;
     const { projectId, destination } = route.address;
     return (

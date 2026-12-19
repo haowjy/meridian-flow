@@ -1,6 +1,6 @@
 import type { McpConnectionView } from "@meridian/contracts/mcp";
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useParams } from "@tanstack/react-router";
+import { useMatch } from "@tanstack/react-router";
 import { useCallback } from "react";
 import { useAccountEpochSignal, useAccountId } from "@/client/account/account-context";
 import { listMcpConnections } from "@/client/api/mcp-api";
@@ -33,9 +33,10 @@ export function useMcpConnections(projectId: string | null, { watch = false } = 
   });
 }
 
+/** The Space the route shows, as its `$space` loader resolved the URL's key. */
 export function useRouteProjectId(): string | null {
-  const params = useParams({ strict: false }) as { projectId?: string };
-  return params.projectId ?? null;
+  const match = useMatch({ from: "/_authenticated/spaces/$space", shouldThrow: false });
+  return match?.loaderData?.projectId ?? null;
 }
 
 export function useMcpConnectionsAtOpen(): void {

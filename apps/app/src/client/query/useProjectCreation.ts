@@ -44,8 +44,8 @@ export function useCreateProject() {
         if (!record) return null;
         client.setQueryData(projectQueryKeys.detail(id), pendingProject(body));
         void router.navigate({
-          to: "/spaces/$projectId/$",
-          params: { projectId: id, _splat: "chats" },
+          to: "/spaces/$space/$",
+          params: { space: id, _splat: "chats" },
           replace: true,
         });
         return id;
@@ -101,24 +101,23 @@ export function useProjectCreationState(projectId: string): ProjectCreationState
   };
 }
 
+/**
+ * Retires a confirmed create once the route has loaded the Space. The load itself comes from the
+ * route's canonical replace to the slug the create returned.
+ */
 export function useSettleConfirmedCreation(projectId: string, hasRouteData: boolean): void {
   const driver = useCommandDriver();
-  const router = useRouter();
   const records = useCommands({ kind: PROJECT_CREATE_KIND });
   const confirmed = projectCreationFor(records, projectId)?.state === "done";
   useEffect(() => {
-    if (!confirmed || !driver) return;
-    if (!hasRouteData) {
-      void router.invalidate();
-      return;
-    }
+    if (!confirmed || !driver || !hasRouteData) return;
     void driver.observe(
       (record) =>
         record.kind === PROJECT_CREATE_KIND &&
         (record.body as ProjectCreateBody).id === projectId &&
         record.state === "done",
     );
-  }, [confirmed, driver, hasRouteData, projectId, router]);
+  }, [confirmed, driver, hasRouteData, projectId]);
 }
 
 /**

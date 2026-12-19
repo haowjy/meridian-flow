@@ -10,12 +10,24 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 - [sidebar selection](../shell/sidebar/SourcesBody.tsx)
 - [chat Delete and Undo](../shell/sidebar/ChatDeleteProvider.tsx)
 - [recents admission](../context/use-record-opened-document.ts)
-- [project loader](../../../routes/_authenticated/spaces/$projectId.tsx)
+- [project loader](../../../routes/_authenticated/spaces/$space.tsx)
 - [typed document addresses](../../../lib/context-route.ts)
 
 [Pane placement](pane-state-machine.md) and [sidebar version](tree-version-state-machine.md)
 are separate from [address admission](editor-document-lifecycle.md). See also
 [context tree](../context/.context/CONTEXT.md) and [phone shell](../mobile/.context/CONTEXT.md).
+
+## The Space in the URL
+
+`/spaces/<key>/…` takes the Space's UUID or any slug it was ever issued; inside the app the Space
+is always its UUID. The `$space` loader resolves the key (the router's
+[key record](../routing/space-keys.ts), else `GET /api/projects/<key>`) and redirects to the
+current slug before loading anything else; anything that needs "the Space in the URL" reads the
+loader's `projectId`, never the param (`useRouteProjectId`). The codec prints the shown Space with
+the URL's own key, so every href compared against the address bar agrees until the one canonical
+replace (`useCanonicalSpaceKey`: create settled, rename from any device, stale list) moves it to
+the current slug. The key record lives in router context, never a module: server rendering
+serves many writers from one process.
 
 ## Desktop shell
 

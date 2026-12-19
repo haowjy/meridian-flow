@@ -4,10 +4,13 @@ import type {
   ProjectNavigationTicket,
 } from "@/client/project-shell/project-route";
 import { type ProjectAddress, parseProjectAddress, projectAddressHref } from "./project-address";
+import type { SpaceKeys } from "./space-keys";
 
 export type ProjectHistoryEntry = { href: string; key: string; state: Record<string, unknown> };
 export type ProjectNavigationPort = {
   read(): ProjectHistoryEntry;
+  /** The Space keys as the address bar stands now. */
+  keys(): SpaceKeys;
   subscribe(listener: () => void): () => void;
   flush(): void;
   settlePendingTraversal(): undefined | Promise<boolean>;
@@ -28,11 +31,10 @@ export type ProjectLeaveGuard = {
   cancel(): void;
 };
 
-function sameEntryAddress(entry: ProjectHistoryEntry, address: ProjectAddress): boolean {
-  return entry.href === projectAddressHref(address);
-}
-
 export function createProjectNavigation(port: ProjectNavigationPort) {
+  const hrefOf = (address: ProjectAddress) => projectAddressHref(address, port.keys());
+  const sameEntryAddress = (entry: ProjectHistoryEntry, address: ProjectAddress) =>
+    entry.href === hrefOf(address);
   let revision = 0;
   let guard: ProjectLeaveGuard | null = null;
   let cancelDecision: (() => void) | null = null;
@@ -105,7 +107,11 @@ export function createProjectNavigation(port: ProjectNavigationPort) {
   function parsedEntry(entry: ProjectHistoryEntry) {
     const href = entry.href.split("#", 1)[0];
     const cut = href.indexOf("?");
-    return parseProjectAddress(cut < 0 ? href : href.slice(0, cut), cut < 0 ? "" : href.slice(cut));
+    return parseProjectAddress(
+      cut < 0 ? href : href.slice(0, cut),
+      cut < 0 ? "" : href.slice(cut),
+      port.keys(),
+    );
   }
 
   function transition(
@@ -165,7 +171,7 @@ export function createProjectNavigation(port: ProjectNavigationPort) {
           };
           pending = operation;
           void port
-            .navigate(projectAddressHref(next), {
+            .navigate(hrefOf(next), {
               ...options,
               state: { ...options.state, meridianNavigationOperation: id },
             })
@@ -268,7 +274,7 @@ export function createProjectNavigation(port: ProjectNavigationPort) {
       const entry = port.read();
       if (sameEntryAddress(entry, address) && !mark) return { kind: "replaced" };
       try {
-        port.replaceEntry(projectAddressHref(address), { ...entry.state, ...mark });
+        port.replaceEntry(hrefOf(address), { ...entry.state, ...mark });
         return { kind: "replaced" };
       } catch (error) {
         return { kind: "failed", error, ticket: capture() };

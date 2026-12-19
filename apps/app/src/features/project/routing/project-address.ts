@@ -12,6 +12,7 @@ import {
   sourceAddress,
 } from "@meridian/contracts/protocol";
 import { isSettingsSection, type SettingsSection } from "@/features/account/settings-sections";
+import type { SpaceKeys } from "./space-keys";
 
 export type ProjectDestination =
   | { kind: "chat-home" | "editor" }
@@ -145,7 +146,12 @@ function parseDestination(parts: string[]): ProjectDestination | null {
   };
 }
 
-export function parseProjectAddress(pathname: string, rawSearch = ""): ParsedProjectAddress {
+/** Reads a `/spaces/<key>/…` URL; `keys` turns the key into the Space's id, which a slug can't show. */
+export function parseProjectAddress(
+  pathname: string,
+  rawSearch: string,
+  keys: SpaceKeys,
+): ParsedProjectAddress {
   let parts: string[];
   try {
     if (!pathname.startsWith("/") || /%2f|%5c/i.test(pathname) || pathname.includes("\\"))
@@ -158,7 +164,7 @@ export function parseProjectAddress(pathname: string, rawSearch = ""): ParsedPro
   } catch {
     return { kind: "invalid", reason: "encoding" };
   }
-  const projectId = uuid(parts[1]);
+  const projectId = parts[1] ? keys.idOf(parts[1]) : null;
   if ((parts[0] !== "spaces" && parts[0] !== "p") || !projectId || parts.some((part) => !part))
     return { kind: "invalid", reason: "path" };
   const destination = parseDestination(parts.slice(2));
@@ -191,11 +197,14 @@ export function parseProjectAddress(pathname: string, rawSearch = ""): ParsedPro
     ...(changeId ? { changeId } : {}),
     ...(isSettingsSection(settings) ? { settings } : {}),
   };
-  return { kind: "valid", address, href: projectAddressHref(address) };
+  return { kind: "valid", address, href: projectAddressHref(address, keys) };
 }
 
-export function projectAddressHref(address: ProjectAddress): string {
-  const parts = ["spaces", address.projectId].map(encodeURIComponent);
+export function projectAddressHref(
+  address: ProjectAddress,
+  keys: Pick<SpaceKeys, "keyOf">,
+): string {
+  const parts = ["spaces", keys.keyOf(address.projectId)].map(encodeURIComponent);
   const push = (...segments: string[]) => parts.push(...segments.map(encodeURIComponent));
   const d = address.destination;
   switch (d.kind) {
